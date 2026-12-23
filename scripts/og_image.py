@@ -67,7 +67,7 @@ def main():
                                   ("Farmy a lokálne jedlo", font(sans, 47), INK, 355),
                                   ("na Slovensku", font(sans, 47), INK, 407),
                                   (count, font(bold, 30), MUTED, 470),
-                                  ("papkosd.github.io/ALECO", font(sans, 29), MUTED, 563)]:
+                                  ("patrikmihal.github.io/ALECO", font(sans, 29), MUTED, 563)]:
         d.text((76 * S, base * S), text, font=fnt, fill=colr, anchor="ls")
     img.resize((1200, 630), Image.LANCZOS).quantize(128).save(ROOT / "site/og.png", optimize=True)
     print("site/og.png:", count)

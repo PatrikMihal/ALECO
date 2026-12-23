@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publish site/ to the gh-pages branch, which GitHub Pages serves at https://papkosd.github.io/ALECO/
+# Publish site/ to the gh-pages branch, which GitHub Pages serves at https://patrikmihal.github.io/ALECO/
 # Commit your changes on main first, then:  sh scripts/deploy.sh
 # (An optional argument is added to the deploy commit message.)
 set -e
@@ -14,4 +14,4 @@ message="Deploy site from main $(git rev-parse --short HEAD)"
 [ -n "$1" ] && message=$(printf '%s\n\n%s' "$message" "$1")
 commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "$message")
 git push -q origin "$commit:refs/heads/gh-pages"
-echo "Deployed $(git rev-parse --short "$commit"). GitHub Pages updates in a minute or two: https://papkosd.github.io/ALECO/"
+echo "Deployed $(git rev-parse --short "$commit"). GitHub Pages updates in a minute or two: https://patrikmihal.github.io/ALECO/"
