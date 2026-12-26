@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pre farmárov a výrobcov | ALECO</title>
+  <meta name="description" content="Predávate jedlo, ktoré sami vyrábate? Skontrolujte si údaje na mape ALECO, opravte ich alebo pridajte svoje miesto. Zadarmo a bez registrácie.">
+  <link rel="canonical" href="https://patrikmihal.github.io/ALECO/pre-farmarov/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ALECO">
+  <meta property="og:locale" content="sk_SK">
+  <meta property="og:title" content="Pre farmárov a výrobcov">
+  <meta property="og:description" content="Skontrolujte si údaje na mape ALECO, opravte ich alebo pridajte svoje miesto. Zadarmo a bez registrácie.">
+  <meta property="og:url" content="https://patrikmihal.github.io/ALECO/pre-farmarov/">
+  <meta property="og:image" content="https://patrikmihal.github.io/ALECO/og.png">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#eef1ea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14221c" media="(prefers-color-scheme: dark)">
+  <link href="../fonts/fonts.css" rel="stylesheet">
+  <link href="../style.css?v=11" rel="stylesheet">
+  <link href="../pages.css?v=1" rel="stylesheet">
+</head>
+<body>
+  <!-- written by hand, unlike the district and product pages (scripts/build_pages.py) -->
+  <div class="page">
+    <header class="top"><a class="brand" href="../">ALECO</a> <a href="../">Mapa celého Slovenska</a></header>
+    <main>
+      <div class="intro-farmers">
+        <h1>Pre farmárov a výrobcov</h1>
+        <p class="lede">Predávate jedlo, ktoré sami vyrábate? Skontrolujte, čo o vás mapa hovorí, opravte to alebo sa pridajte. Je to zadarmo, bez registrácie a bez provízie.</p>
+      </div>
+
+      <section aria-labelledby="findTitle">
+        <h2 id="findTitle">Nájdite svoje miesto</h2>
+        <form id="mineForm" role="search">
+          <label for="mineSearch">Názov farmy, firmy alebo obec</label>
+          <input id="mineSearch" type="search" autocomplete="off" enterkeyhint="search">
+        </form>
+        <ul class="results" id="results" aria-live="polite"></ul>
+        <noscript><p>Na hľadanie treba v prehliadači zapnúť JavaScript. Svoje miesto nájdete aj <a href="../okres/">podľa okresu</a>.</p></noscript>
+      </section>
+
+      <section class="mine" id="mine" aria-labelledby="mineName" hidden>
+        <h2 id="mineName" tabindex="-1"></h2>
+        <dl id="mineFacts"></dl>
+        <p class="actions">
+          <button type="button" class="btn" data-letter="sedi">Údaje sú správne</button>
+          <button type="button" class="btn ghost" data-letter="oprava">Opraviť údaje</button>
+          <button type="button" class="btn ghost" data-letter="odstranit">Odstrániť z mapy</button>
+          <a class="btn ghost" id="mineMap" href="../">Pozrieť na mape</a>
+        </p>
+      </section>
+
+      <section class="letter" id="letter" aria-labelledby="letterTitle" hidden>
+        <h2 id="letterTitle">Váš e-mail</h2>
+        <p id="letterHint"></p>
+        <p>Komu: <strong class="mail"></strong><br>Predmet: <strong id="letterSubject"></strong></p>
+        <label class="visually-hidden" for="letterBody">Text e-mailu</label>
+        <textarea id="letterBody" rows="12" spellcheck="true" lang="sk"></textarea>
+        <p class="actions">
+          <button type="button" class="btn" id="letterSend">Otvoriť v mojom e-maile</button>
+          <button type="button" class="btn ghost" id="letterCopy">Kopírovať text</button>
+          <span class="small" id="letterCopied" role="status"></span>
+        </p>
+      </section>
+
+      <section aria-labelledby="newTitle">
+        <h2 id="newTitle">Nie ste na mape?</h2>
+        <p>Napíšte nám, čo predávate, kde a kedy. Na mapu patria farmy, salaše, včelári, vinári, pekári, trhy a automaty, kde ľudia kúpia miestne jedlo priamo od výrobcu. Prekupníci a obchodné reťazce nie.</p>
+        <p class="actions"><button type="button" class="btn" data-letter="nove">Pridať moje miesto</button></p>
+      </section>
+
+      <section class="sign-part" id="sign" aria-labelledby="signTitle" hidden>
+        <h2 id="signTitle">Cedulka k predajni</h2>
+        <p>Vytlačte si ju a zaveste k bráne, stánku alebo automatu. Kto naskenuje kód, uvidí na mape, čo predávate a kedy máte otvorené. Ak v údajoch vyššie niečo chýba, najprv nám to pošlite.</p>
+        <div class="sign">
+          <p class="sign-brand">ALECO</p>
+          <p class="sign-name" id="signName"></p>
+          <div id="signCode"></div>
+          <p>Naskenujte kód: čo predávame, kedy máme otvorené a ako nás nájdete.</p>
+          <p class="sign-address">patrikmihal.github.io/ALECO</p>
+        </div>
+        <p class="actions"><button type="button" class="btn" id="signPrint">Vytlačiť cedulku</button></p>
+      </section>
+
+      <section aria-labelledby="askTitle">
+        <h2 id="askTitle">Časté otázky</h2>
+        <h3>Odkiaľ máte moje údaje?</h3>
+        <p>Z verejných zdrojov: z otvorenej mapy OpenStreetMap, z registra ekologických certifikátov EÚ a z vášho webu. Pri každom mieste na mape je napísané, z ktorého.</p>
+        <h3>Čo sa stane, keď vám napíšem?</h3>
+        <p>Overíme, že píšete za dané miesto, a údaje opravíme, doplníme alebo odstránime. Miesto, ktorého údaje sme overili, má na mape značku „overené“.</p>
+        <h3>Som súkromne hospodáriaci roľník. Môžem byť na mape?</h3>
+        <p>Áno, ak nám napíšete, že súhlasíte. Bez súhlasu údaje fyzických osôb z registrov nezverejňujeme.</p>
+        <h3>Koľko to stojí?</h3>
+        <p>Nič. ALECO je otvorený projekt bez reklám a provízií, zákazníci sa ozývajú priamo vám.</p>
+      </section>
+    </main>
+    <footer class="foot">
+      <p><a href="../okres/">Všetky okresy a produkty</a></p>
+      <p><a href="../#sukromie">Súkromie a podmienky</a></p>
+      <p class="small">Údaje: <a href="https://www.openstreetmap.org/copyright">© prispievatelia OpenStreetMap</a> (ODbL) a register ekologických certifikátov EÚ. Môžu byť neúplné alebo neaktuálne.</p>
+    </footer>
+  </div>
+  <script data-goatcounter="https://aleco-sk.goatcounter.com/count" async src="../vendor/goatcounter/count.js"></script>
+  <script src="../contact.js?v=1"></script>
+  <script src="../hours.js?v=1"></script>
+  <script src="../vendor/qrcode-generator-1.4.4/qrcode.js"></script>
+  <script src="farmers.js?v=1"></script>
+</body>
+</html>

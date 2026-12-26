@@ -1,0 +1,101 @@
+/* Pages without the big map: districts, products, farmers. Colours, letters and buttons come from style.css.
+   Written by hand; the pages themselves come from scripts/build_pages.py (except pre-farmarov). */
+.page { max-width: 66rem; margin: 0 auto; padding: 0 24px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0 12px; border-bottom: 1px solid var(--line); }
+.brand { font: 700 1.7rem/1 var(--display); text-decoration: none; }
+.page h1 { margin: 0 0 12px; font: 700 clamp(2rem, 5.4vw, 3.1rem)/1.08 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+.page h2 { margin: 44px 0 4px; font: 700 1.6rem/1.15 var(--display); }
+.page .n { color: var(--muted); font: 500 0.9em var(--ui); font-variant-numeric: tabular-nums; }
+.page .lede { max-width: 60ch; margin: 0 0 18px; font-size: 1.1rem; line-height: 1.5; }
+.page .dot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+.g-farms { --c: var(--g-farms); } .g-wine { --c: var(--g-wine); } .g-bakeries { --c: var(--g-bakeries); }
+.g-vending { --c: var(--g-vending); } .g-markets { --c: var(--g-markets); } .g-shops { --c: var(--g-shops); }
+
+/* heading on the left, the district's own small map on the right */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px 44px; align-items: center; padding: 34px 0 6px; }
+.hero .chips { margin-top: 22px; }
+.hero .chip { align-items: center; text-decoration: none; }
+.drawing { display: block; width: 100%; height: auto; max-height: 460px; }
+.drawing .land path { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; stroke-linejoin: round; }
+.drawing circle { fill: var(--c); stroke: var(--paper); stroke-width: 1.2; }
+.drawing .names text { fill: var(--ink); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; font: 700 14px var(--ui); text-anchor: middle; }
+/* the map of all districts: the darker, the more places */
+.districts path { fill: color-mix(in srgb, var(--g-farms) calc(var(--n) * 100%), var(--paper)); stroke: var(--field); stroke-width: 1.2; }
+.districts a:hover path, .districts a:focus-visible path { fill: var(--strong); }
+
+.places { list-style: none; margin: 0; padding: 0; columns: 2 24rem; column-gap: 44px; }
+.places li { display: flex; gap: 12px; break-inside: avoid; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.places .dot { margin-top: 0.42em; }
+.places div { min-width: 0; }
+.places .name { font-weight: 700; overflow-wrap: anywhere; }
+.places p { margin: 2px 0 0; color: var(--muted); font-size: 0.95rem; overflow-wrap: anywhere; }
+.page .note { max-width: 62ch; margin-top: 28px; }
+.links { line-height: 1.5; }
+.page p.links a { margin-left: 14px; } .page p.links a:first-child { margin-left: 0; }
+.regions { columns: 4 13rem; column-gap: 32px; margin-top: 18px; }
+.regions section { break-inside: avoid; padding-bottom: 22px; }
+.regions h2 { margin: 0 0 6px; font-size: 1.2rem; }
+.regions ul { list-style: none; margin: 0; padding: 0; }
+.regions li { padding: 3px 0; }
+.page .foot { margin-top: 56px; padding: 18px 0 32px; }
+
+/* ---------- farmers' page ---------- */
+.intro-farmers { padding-top: 34px; }
+.page h3 { margin: 22px 0 2px; font: 700 1.05rem/1.3 var(--ui); }
+.page section > p { max-width: 62ch; }
+.page form { max-width: 34rem; margin-top: 10px; }
+.page form label { display: block; margin-bottom: 6px; }
+.page input[type="search"], .page textarea {
+  width: 100%; min-height: 46px; padding: 10px 12px; font: 1rem/1.45 var(--ui); color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+}
+.page textarea { max-width: 44rem; resize: vertical; }
+.results { list-style: none; max-width: 34rem; margin: 6px 0 0; padding: 0; }
+.results li { padding: 8px 0; }
+.results li:has(button) { padding: 0; }
+.results button {
+  display: block; width: 100%; min-height: 46px; padding: 9px 12px; font: 1rem/1.35 var(--ui); color: var(--ink); text-align: left;
+  background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.results button:hover { background: var(--lift); }
+.mine dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; max-width: 44rem; margin: 12px 0 20px; }
+.mine dt { color: var(--muted); }
+.mine dd { margin: 0; overflow-wrap: anywhere; }
+.mine dd.missing { color: var(--muted); font-style: italic; }
+.page .actions { align-items: center; margin-bottom: 0; }
+/* the printed sign is black on white, whatever the screen looks like */
+.sign {
+  width: min(100%, 23rem); margin: 18px 0; padding: 26px 28px; text-align: center;
+  color: #17322a; background: #ffffff; border: 1px solid var(--line); border-radius: 4px;
+}
+.sign p { margin: 0 0 10px; }
+.sign-brand { font: 700 1.4rem/1 var(--display); }
+.sign .sign-name { margin-bottom: 14px; font: 700 1.7rem/1.15 var(--display); overflow-wrap: anywhere; }
+.sign svg { display: block; width: 68%; margin: 0 auto 14px; }
+.sign .sign-address { margin: 0; font-weight: 700; }
+
+/* "Vytlačiť cedulku" puts sign-only on the body, so that nothing but the sign gets on the paper */
+@media print {
+  .sign-only .top, .sign-only .foot, .sign-only main > :not(.sign-part), .sign-only .sign-part > :not(.sign) { display: none; }
+  .sign-only, .sign-only .page { background: #ffffff; margin: 0; padding: 0; }
+  .sign-only .sign { width: 128mm; margin: 0 auto; padding: 12mm; font-size: 15pt; border: 0; }
+  .sign-only .sign-name { font-size: 30pt; }
+  .sign-only .sign-brand { font-size: 22pt; }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .top a, .page .foot p a:only-child, .regions li a, .places .name, .page p.links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .places li { padding: 4px 0 12px; }
+  .places .dot { margin-top: 17px; }
+  .places .web { padding: 12px 8px; margin: -12px -4px; }
+  .regions li { padding: 0; }
+  .mine dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .mine dd { margin-bottom: 10px; }
+}
+@media (max-width: 760px) {
+  .page { padding: 0 16px; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding-top: 22px; }
+  .hero .chips { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
+  .page h2 { margin-top: 34px; }
+  .regions ul { columns: 2; }
+}

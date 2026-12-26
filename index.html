@@ -21,13 +21,14 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <meta name="theme-color" content="#17322a">
+  <meta name="theme-color" content="#eef1ea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14221c" media="(prefers-color-scheme: dark)">
   <!-- fonts and the map library are served from this site; the only outside requests are the map tiles (OpenFreeMap),
        anonymous visit counts (GoatCounter) and address lookups (Photon, only for typed addresses) -->
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link href="fonts/fonts.css" rel="stylesheet">
   <link href="vendor/maplibre-gl-4.7.1/maplibre-gl.css" rel="stylesheet">
-  <link href="style.css?v=10" rel="stylesheet">
+  <link href="style.css?v=11" rel="stylesheet">
 </head>
 <body>
   <!-- Slovak is written here; app.js swaps in English (data-t keys) for English visitors or after "EN" -->
@@ -69,9 +70,16 @@
           <p class="step-label" id="buyLabel" data-t="what">Čo chcete kúpiť?</p>
           <div class="chips" role="group" aria-labelledby="buyLabel" id="chips"></div>
         </div>
-        <label class="toggle"><input type="checkbox" id="bioOnly"> <span data-t="bioOnly">Len s certifikátom BIO</span></label>
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="openNow"> <span data-t="openNow">Teraz otvorené</span></label>
+          <label class="toggle"><input type="checkbox" id="bioOnly"> <span data-t="bioOnly">Len s certifikátom BIO</span></label>
+        </div>
       </div>
 
+      <p class="hint" id="offline" role="status" hidden></p>
+      <p class="hint" id="gone" role="status" hidden></p>
+      <p class="hint" id="holiday" hidden></p>
+      <p class="hint" id="openHint" hidden></p>
       <p class="hint" id="hint" hidden></p>
       <div class="count-row" id="countRow">
         <p class="count" id="count" aria-live="polite"></p>
@@ -82,11 +90,29 @@
       <section class="detail" id="detail" hidden aria-live="polite"></section>
 
       <footer class="foot">
+        <p><a href="okres/" data-t="byDistrict">Miesta podľa okresov a produktov</a></p>
+        <p><a href="pre-farmarov/" data-t="forFarmers">Pre farmárov a výrobcov</a></p>
         <p><button type="button" class="link-btn" id="addBtn" data-t="addBtn">Chýba tu miesto alebo je niečo zle?</button></p>
         <p><button type="button" class="link-btn" id="aboutBtn" data-t="aboutBtn">Odkiaľ sú údaje</button></p>
         <p><button type="button" class="link-btn" id="privacyBtn" data-t="privacyBtn">Súkromie a podmienky</button></p>
         <p class="small"><span data-t-html="footSmall">Otvorený projekt bez reklám, provízií a cookies. Údaje: <a href="https://www.openstreetmap.org/copyright">© prispievatelia OpenStreetMap</a> (ODbL), <a href="https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/index">register ekologických certifikátov EÚ</a> a <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</span> <span id="generated"></span></p>
       </footer>
+
+      <!-- appears once a place is ticked; stays at the bottom edge while the list scrolls -->
+      <section class="round" id="round" data-t-aria="roundTitle" aria-label="Nákupný okruh" hidden>
+        <button type="button" class="round-bar" id="roundBar" aria-expanded="false" aria-controls="roundBody"><span id="roundTitle"></span></button>
+        <div id="roundBody" hidden>
+          <p class="round-start" id="roundStart" hidden></p>
+          <ol class="round-stops" id="roundStops"></ol>
+          <p class="small" id="roundNote" role="status"></p>
+          <div class="actions">
+            <a class="btn" id="roundGoogle" target="_blank" rel="noopener"></a>
+            <a class="btn ghost" id="roundMapy" target="_blank" rel="noopener"></a>
+            <button type="button" class="btn ghost" id="roundShare"></button>
+            <button type="button" class="btn ghost" id="roundClear"></button>
+          </div>
+        </div>
+      </section>
     </aside>
 
     <main class="map-wrap">
@@ -119,7 +145,7 @@
     <p><strong data-t="opLabel">Prevádzkovateľ:</strong> <span class="operator"></span><a class="mail" href="#"></a>. <span data-t="opNote">ALECO je nekomerčný projekt.</span></p>
     <p data-t-html="priv1"><strong>Údaje o miestach.</strong> Zverejňujeme názov, polohu, adresu, kontakt, otváracie hodiny a ponuku miest, kde sa predáva jedlo priamo od výrobcov. Pochádzajú z verejných zdrojov: z OpenStreetMap, z registra ekologických certifikátov EÚ a z webov samotných predajcov. Ak miesto prevádzkuje fyzická osoba, ide o osobné údaje. Spracúvame ich na základe oprávneného záujmu informovať verejnosť o priamom predaji potravín (čl. 6 ods. 1 písm. f) GDPR) a len v rozsahu, v akom ich predajca sám zverejnil. Súkromne hospodáriacich roľníkov z registra certifikátov zverejňujeme len s ich súhlasom.</p>
     <p data-t-html="priv2"><strong>Vaše práva.</strong> Môžete požiadať o prístup k údajom, ich opravu alebo vymazanie a namietať proti ich zverejneniu. Stačí napísať na e-mail vyššie. Údaje bez zbytočného odkladu opravíme alebo odstránime z mapy aj z otvorených dát. Máte aj právo podať sťažnosť <a href="https://dataprotection.gov.sk/" target="_blank" rel="noopener">Úradu na ochranu osobných údajov SR</a>.</p>
-    <p data-t-html="priv3"><strong>Návštevníci.</strong> Stránka nepoužíva cookies. Návštevnosť a to, čo sa na nej robí (ktoré obce a produkty sa hľadajú, ktoré miesta sa otvárajú, kliknutia na Navigovať, Zavolať, Web a Zdieľať), meriame anonymne cez <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, ktorý neukladá IP adresy. Ak si prepnete jazyk, prehliadač si voľbu zapamätá (localStorage); nikam sa neposiela. Ak do vyhľadávania napíšete adresu alebo miesto, ktoré nie je obec, text sa pošle službe <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> (komoot, Nemecko), ktorá ho vyhľadá v OpenStreetMap. Stránku hostí GitHub Pages (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub, USA</a>) a mapové podklady poskytuje OpenFreeMap; tieto služby pri načítaní stránky technicky spracúvajú vašu IP adresu. Vašu polohu, ak ju povolíte, používame len vo vašom prehliadači na zoradenie zoznamu a nikdy ju nedávame do odkazov.</p>
+    <p data-t-html="priv3"><strong>Návštevníci.</strong> Stránka nepoužíva cookies. Návštevnosť a to, čo sa na nej robí (ktoré obce a produkty sa hľadajú, ktoré miesta sa otvárajú alebo pridávajú do nákupného okruhu, kliknutia na Teraz otvorené, Navigovať, Zavolať, Web, Zdieľať a na trasu okruhu, na stránke pre farmárov otvorenie miesta, príprava e-mailu a tlač cedulky), meriame anonymne cez <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, ktorý neukladá IP adresy. Ak si prepnete jazyk, prehliadač si voľbu zapamätá (localStorage); nikam sa neposiela. Prehliadač si uloží aj kópiu stránky a zoznamu miest, aby fungovali so slabým signálom. Kópia zostáva vo vašom zariadení a zmizne, keď v prehliadači vymažete údaje stránky. Ak do vyhľadávania napíšete adresu alebo miesto, ktoré nie je obec, text sa pošle službe <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> (komoot, Nemecko), ktorá ho vyhľadá v OpenStreetMap. Stránku hostí GitHub Pages (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub, USA</a>) a mapové podklady poskytuje OpenFreeMap; tieto služby pri načítaní stránky technicky spracúvajú vašu IP adresu. Vašu polohu, ak ju povolíte, používame len vo vašom prehliadači na zoradenie zoznamu a okruhu a nikdy ju nedávame do odkazov. Ak si okruh otvoríte v Google Maps alebo Mapy.com, pošlú sa im len jeho zastávky.</p>
     <p data-t-html="priv4"><strong>Upozornenie.</strong> Údaje pochádzajú z verejných zdrojov a môžu byť neúplné alebo neaktuálne. Pred cestou si otváracie hodiny a ponuku overte priamo u predajcu. Pečiatka BIO znamená, že výrobca má platný certifikát v registri EÚ; ALECO nič necertifikuje.</p>
     <p data-t-html="priv5"><strong>Licencie.</strong> Kód: AGPL-3.0, <a href="https://github.com/PatrikMihal/ALECO" target="_blank" rel="noopener">GitHub</a>. Údaje: ODbL (© prispievatelia OpenStreetMap), register ekologických certifikátov Európskej komisie, GeoNames (CC BY 4.0).</p>
     <form method="dialog"><button class="btn" data-t="close">Zavrieť</button></form>
@@ -128,6 +154,9 @@
   <!-- anonymous visit counts: no cookies, no IP addresses stored; localhost is not counted -->
   <script data-goatcounter="https://aleco-sk.goatcounter.com/count" async src="vendor/goatcounter/count.js"></script>
   <script src="vendor/maplibre-gl-4.7.1/maplibre-gl.js"></script>
-  <script src="app.js?v=32"></script>
+  <script src="contact.js?v=1"></script>
+  <script src="hours.js?v=1"></script>
+  <script src="round.js?v=1"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>

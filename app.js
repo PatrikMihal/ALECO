@@ -3,30 +3,23 @@
 (() => {
   "use strict";
 
-  /* Colours belong to place groups, so the map stays readable with a dozen place types. The legend sits on the map. */
-  const GROUPS = [
-    { id: "farms",    color: "#2e6b45" },
-    { id: "wine",     color: "#7a2343" },
-    { id: "bakeries", color: "#b8862b" },
-    { id: "vending",  color: "#2f6db5" },
-    { id: "markets",  color: "#b24a2c" },
-    { id: "shops",    color: "#3e8e86" },
-  ];
+  const { AlecoHours, AlecoRound } = globalThis;  // hours.js, round.js and contact.js, loaded before this file
+  const { OPERATOR, CONTACT, mailto } = globalThis.AlecoContact;
+
+  /* Colours belong to place groups, so the map stays readable with a dozen place types. The legend sits on the map.
+     The colours themselves are in style.css (--g-farms and so on), one set for day and one for night. */
+  const GROUPS = ["farms", "wine", "bakeries", "vending", "markets", "shops"];
   const CAT_GROUP = {
     farm: "farms", producer: "farms", honey: "farms", salas: "farms", winery: "wine", bakery: "bakeries",
     vending: "vending", market: "markets", organic_shop: "shops", dairy: "shops", deli: "shops", butcher: "shops",
     greengrocer: "shops",
   };
-  const GROUP_COLOR = Object.fromEntries(GROUPS.map((g) => [g.id, g.color]));
+  const colorOf = (group) => `var(--g-${GROUPS.includes(group) ? group : "shops"})`;
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const SK_BOUNDS = [[16.83, 47.73], [22.57, 49.62]];
   const PAGE = 40;
   const RADII = [10, 25, 50, 0];  // km around the chosen place, as in the select; 0 = all of Slovakia, nearest first
   const CERT_PDF = (ref) => `https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/${encodeURIComponent(ref)}.pdf`;
-  // who runs the site and where people ask to add, fix or remove a place; the address is put together here rather
-  // than written into the page, so simple address harvesters miss it
-  const OPERATOR = "Patrik Mihal";
-  const CONTACT = ["patrikmihal.dev", "gmail.com"].join("@");
-  const mailto = (subject, body) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   // anonymous counts of what people use, so we can tell whether the map helps (GoatCounter: no cookies, no IP
   // addresses stored). Never the visitor's own position. count.js loads after this script, so early counts wait for it.
   const pendingCounts = [];
@@ -71,9 +64,9 @@
   const fmtKm = (d) => (d < 10 ? (EN ? d.toFixed(1) : d.toFixed(1).replace(".", ",")) : Math.round(d)) + " km";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const fmtDate = (iso) => { const [y, m, d] = iso.slice(0, 10).split("-"); return EN ? `${+d} ${MONTHS[+m - 1]} ${y}` : `${+d}. ${+m}. ${y}`; };
-  const DAYS_SK = { Mo: "Po", Tu: "Ut", We: "St", Th: "Št", Fr: "Pi", Sa: "So", Su: "Ne", PH: "sviatky", off: "zatvorené" };
-  const DAYS_EN = { PH: "public holidays", off: "closed" };
-  const fmtHours = (h) => h.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH|off)\b/g, (m) => (EN ? DAYS_EN[m] || m : DAYS_SK[m])).replace(/;\s*/g, "\n");
+  const fmtHours = (h) => AlecoHours.words(h, EN).replace(/;\s*/g, "\n");
+  const ON_DAY_SK = ["v pondelok", "v utorok", "v stredu", "vo štvrtok", "v piatok", "v sobotu", "v nedeľu"];
+  const ON_DAY_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   const KRAJ_EN = { "Bratislavský": "Bratislava", "Trnavský": "Trnava", "Trenčiansky": "Trenčín", "Nitriansky": "Nitra",
     "Žilinský": "Žilina", "Banskobystrický": "Banská Bystrica", "Prešovský": "Prešov", "Košický": "Košice" };
   // type labels that come with the data (from the build), in English
@@ -85,7 +78,7 @@
     "Automat na vajcia": "Egg vending machine", "Olejáreň": "Oil mill", "Automat na ovocie a zeleninu": "Fruit and veg vending machine",
     "Automat na mlieko a vajcia": "Milk and egg vending machine", "Automat na zemiaky": "Potato vending machine",
     "Automat na pečivo": "Bread vending machine", "Automat na potraviny": "Food vending machine", "Syráreň": "Cheese dairy",
-    "Muštáreň": "Juice and cider press",
+    "Muštáreň": "Juice and cider press", "Salaš s reštauráciou": "Salaš with a restaurant",
   };
 
   const STR = {
@@ -119,7 +112,7 @@
       approxVillage: "poloha na mape je stred obce, nie presná adresa", approxPostcode: "poloha na mape je len približná (podľa PSČ)",
       region: (k) => `${k} kraj`, okres: (o) => `okres ${o}`,
       fWhere: "Kde", fDistance: "Vzdialenosť", fSales: "Predaj", fCert: "Certifikát BIO", fCertProducts: "Certifikované produkty",
-      fOldCertProducts: "Produkty podľa certifikátu", fOffer: "Ponuka", fPremises: "Prevádzky", fHours: "Otvorené", fPhone: "Telefón", fWeb: "Web",
+      fOldCertProducts: "Produkty podľa certifikátu", fOffer: "Ponuka", fPremises: "Prevádzky", fHours: "Hodiny", fPhone: "Telefón", fWeb: "Web",
       distance: (d, loc) => `${d} od ${STR.sk.from(loc)}`,
       checkedOn: (date) => `Overené ${date} na ich stránke`,
       certExpired: (link, date) => `${link} platil do ${date}. Novší sme zatiaľ nenačítali.`,
@@ -129,6 +122,8 @@
       stale: (y) => `Údaje v OpenStreetMap sú naposledy upravené v roku ${y}, pred cestou si overte, či miesto ešte funguje.`,
       source: "Zdroj", and: "a", register: "EÚ register ekologických certifikátov", registerTraces: "EÚ register ekologických certifikátov (TRACES)",
       editOsm: "Mapujete v OpenStreetMap?", editOsmLink: "Upravte miesto tam",
+      ownWeb: "ich vlastná webová stránka", mine: "Toto je vaše miesto? Skontrolujte údaje",
+      gone: "Miesto z tohto odkazu už na mape nie je. Možno zaniklo alebo prestalo predávať.",
       produce: "Vyrábajú", canBuy: "Kúpite tu",
       reportBody: (name, obec, link) => `Dobrý deň,\n\nmiesto: ${name}${obec ? `, ${obec}` : ""}\n${link}\n\nČo treba opraviť alebo odstrániť:\n`,
       back: "Späť na zoznam", navigate: "Navigovať", call: "Zavolať", share: "Zdieľať", report: "Nahlásiť chybu",
@@ -145,6 +140,23 @@
       updated: (date) => `Aktualizované ${date}.`,
       stats: (n, b) => `${n} miest, z toho ${b} s certifikátom BIO.`,
       loadFailed: "Údaje sa nepodarilo načítať. Skontrolujte pripojenie a obnovte stránku.",
+      offline: "Ste bez signálu. Zoznam funguje, mapa sa nemusí načítať.",
+      openUntil: (time) => `Otvorené do ${time}`, openAlways: "Otvorené nonstop", closedNow: "Zatvorené",
+      closedUntil: (days, wd, time) => `Zatvorené, otvorí ${days === 0 ? "" : days === 1 ? "zajtra " : `${ON_DAY_SK[wd]} `}o ${time}`,
+      openHint: (n, N) => `Ukazujeme len miesta, o ktorých vieme, že sú teraz otvorené. Pri ${n === 1 ? "jednom ďalšom" : `${N} ďalších`} to nevieme.`,
+      nothingOpen: "Nenašli sme tu miesto, o ktorom vieme, že je teraz otvorené.", showClosed: "Ukázať aj ostatné",
+      holidayShut: "Dnes je sviatok. Zamestnanci dnes zo zákona nesmú predávať, takže väčšina obchodov je zatvorená.",
+      holidayEve: "Dnes je Štedrý deň. Obchody so zamestnancami musia zavrieť najneskôr o 12:00.",
+      holiday: "Dnes je sviatok. Otváracie hodiny môžu byť iné, pred cestou si ich overte.",
+      holidayHours: "Dnes je sviatok, tieto hodiny nemusia platiť.",
+      roundBar: (n) => `Nákupný okruh: ${n} ${STR.sk.places(n)}`,
+      roundAdd: "Pridať do okruhu", roundRemove: "Odobrať z okruhu", roundFull: (n) => `Do okruhu sa zmestí najviac ${n} miest.`,
+      roundFrom: (loc) => `Začiatok: ${loc.me ? "kde práve ste" : loc.name}`,
+      roundOne: "Pridajte ďalšie miesta a zoradíme ich do najkratšej trasy.",
+      roundLength: (d) => `Spolu ${d} vzdušnou čiarou, po ceste to bude viac.`,
+      roundPhones: "Google Maps v prehliadači telefónu ukáže najviac štyri zastávky, v aplikácii všetky.",
+      roundGoogle: "Trasa v Google Maps", roundMapy: "Trasa v Mapy.com", roundShare: "Zdieľať okruh", roundClear: "Zrušiť okruh",
+      roundCenter: "stred obce",
     },
     en: {
       title: "ALECO: local food in Slovakia",
@@ -186,6 +198,8 @@
       stale: (y) => `The OpenStreetMap data was last edited in ${y}; check that the place is still open before you go.`,
       source: "Source", and: "and", register: "the EU register of organic certificates", registerTraces: "EU register of organic certificates (TRACES)",
       editOsm: "Do you map in OpenStreetMap?", editOsmLink: "Edit the place there",
+      ownWeb: "their own website", mine: "Is this your place? Check the data (in Slovak)",
+      gone: "The place in this link is no longer on the map. It may have closed or stopped selling.",
       produce: "They produce", canBuy: "You can buy",
       reportBody: (name, obec, link) => `Hello,\n\nplace: ${name}${obec ? `, ${obec}` : ""}\n${link}\n\nWhat should be fixed or removed:\n`,
       back: "Back to the list", navigate: "Directions", call: "Call", share: "Share", report: "Report a problem",
@@ -202,6 +216,23 @@
       updated: (date) => `Updated ${date}.`,
       stats: (n, b) => `${n} places, ${b} of them certified organic.`,
       loadFailed: "Couldn't load the data. Check your connection and reload the page.",
+      offline: "You're offline. The list works, the map may not load.",
+      openUntil: (time) => `Open until ${time}`, openAlways: "Open 24/7", closedNow: "Closed",
+      closedUntil: (days, wd, time) => `Closed, opens ${days === 0 ? "" : days === 1 ? "tomorrow " : `on ${ON_DAY_EN[wd]} `}at ${time}`,
+      openHint: (n, N) => `We only show places we know are open now. For ${n === 1 ? "one other" : `${N} others`} we don't know.`,
+      nothingOpen: "We found no place here that we know is open now.", showClosed: "Show the others too",
+      holidayShut: "Today is a public holiday. By law, shop staff may not sell today, so most shops are closed.",
+      holidayEve: "Today is Christmas Eve. Shops with staff must close by 12:00.",
+      holiday: "Today is a public holiday in Slovakia. Opening hours may differ, so check before you go.",
+      holidayHours: "Today is a public holiday, so these hours may not apply.",
+      roundBar: (n) => `Shopping trip: ${n} ${STR.en.places(n)}`,
+      roundAdd: "Add to trip", roundRemove: "Remove from trip", roundFull: (n) => `A trip can have at most ${n} places.`,
+      roundFrom: (loc) => `Start: ${loc.me ? "where you are" : loc.name}`,
+      roundOne: "Add more places and we'll put them in the shortest order.",
+      roundLength: (d) => `${d} in total as the crow flies, more by road.`,
+      roundPhones: "In a phone's browser, Google Maps shows at most four stops; the app shows them all.",
+      roundGoogle: "Route in Google Maps", roundMapy: "Route in Mapy.com", roundShare: "Share this trip", roundClear: "Clear trip",
+      roundCenter: "village centre",
       // the page's own texts (Slovak is written in index.html)
       page: {
         panel: "List of places",
@@ -209,7 +240,9 @@
         lede: "Farms, salaše (sheep farms), bakeries, milk vending machines and markets all over Slovakia. Buy straight from the people who make the food.",
         where: "Where are you looking?", placeholder: "Village, town, address or place name", myLocation: "My location", howFar: "How far",
         r10: "within 10 km", r25: "within 25 km", r50: "within 50 km", r0: "all of Slovakia", clearLoc: "Clear place",
-        what: "What do you want to buy?", bioOnly: "Certified organic only", shareSearch: "Share this search",
+        what: "What do you want to buy?", bioOnly: "Certified organic only", openNow: "Open now", shareSearch: "Share this search",
+        roundTitle: "Shopping trip",
+        byDistrict: "Places by district and product (in Slovak)", forFarmers: "For farmers and producers (in Slovak)",
         addBtn: "Missing a place, or something wrong?", aboutBtn: "Where the data comes from", privacyBtn: "Privacy and terms",
         footSmall: `An open project with no ads, no commission and no cookies. Data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL), the <a href="https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/index">EU register of organic certificates</a> and <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).`,
         map: "Map", legend: "Colours of the points on the map",
@@ -228,7 +261,7 @@
         privacyTitle: "Privacy and terms", opLabel: "Operator:", opNote: "ALECO is a non-commercial project.",
         priv1: "<strong>Data about places.</strong> We publish the name, location, address, contact details, opening hours and offer of places that sell food straight from the producer. It comes from public sources: OpenStreetMap, the EU register of organic certificates and the sellers' own websites. Where a place is run by an individual, this is personal data. We process it on the basis of a legitimate interest in informing the public about direct food sales (Art. 6(1)(f) GDPR), and only to the extent the seller has published it. Individual farmers (sole traders) from the certificate register are only published with their consent.",
         priv2: `<strong>Your rights.</strong> You can ask for access to the data, for it to be corrected or erased, and object to its publication: just write to the e-mail above. We will correct or remove the data from the map and the open data without undue delay. You can also complain to the <a href="https://dataprotection.gov.sk/" target="_blank" rel="noopener">Slovak Data Protection Authority</a>.`,
-        priv3: `<strong>Visitors.</strong> The site uses no cookies. Visits and what people do on the site (which towns and products they look for, which places they open, clicks on Navigate, Call, Website and Share) are counted anonymously with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, which does not store IP addresses. If you switch the language, your browser remembers the choice (localStorage); it is not sent anywhere. If you type an address or a place that isn't a town, the text is sent to the <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> service (komoot, Germany), which looks it up in OpenStreetMap. The site is hosted by GitHub Pages (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub, USA</a>) and the base map comes from OpenFreeMap; these services technically process your IP address when the page loads. Your location, if you allow it, is only used in your browser to sort the list, and never goes into links.`,
+        priv3: `<strong>Visitors.</strong> The site uses no cookies. Visits and what people do on the site (which towns and products they look for, which places they open or add to a shopping trip, clicks on Open now, Navigate, Call, Website, Share and the trip's route, and on the farmers' page opening a place, preparing an e-mail or printing a sign) are counted anonymously with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, which does not store IP addresses. If you switch the language, your browser remembers the choice (localStorage); it is not sent anywhere. Your browser also keeps a copy of the page and the list of places, so they work with a weak signal. The copy stays on your device and goes when you clear the site's data in your browser. If you type an address or a place that isn't a town, the text is sent to the <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> service (komoot, Germany), which looks it up in OpenStreetMap. The site is hosted by GitHub Pages (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub, USA</a>) and the base map comes from OpenFreeMap; these services technically process your IP address when the page loads. Your location, if you allow it, is only used in your browser to sort the list and the shopping trip, and never goes into links. If you open a trip in Google Maps or Mapy.com, only its stops are sent there.`,
         priv4: "<strong>Disclaimer.</strong> The data comes from public sources and may be incomplete or out of date. Check opening hours and what's on offer with the seller before you go. The BIO stamp means the producer holds a valid certificate in the EU register; ALECO does not certify anything.",
         priv5: `<strong>Licences.</strong> Code: AGPL-3.0, <a href="https://github.com/PatrikMihal/ALECO" target="_blank" rel="noopener">GitHub</a>. Data: ODbL (© OpenStreetMap contributors), the European Commission's register of organic certificates, GeoNames (CC BY 4.0).`,
       },
@@ -308,6 +341,8 @@
 
   const state = {
     all: [], byId: new Map(), buy: "all", bioOnly: false,
+    openNow: false, now: AlecoHours.moment(), unsureOpen: 0,  // Slovak time; places left out because we don't know their hours
+    round: [], roundOpen: false,   // ids of the shopping round, in the order of the shortest way
     loc: null,                     // the chosen place: { name, okres, c: [lon, lat], me: true for "Moja poloha" }
     radius: 25, dist: new Map(),   // km from loc to every place, by id
     shown: PAGE, selected: null, matches: [], counts: {}, unknown: 0,
@@ -329,16 +364,59 @@
     pitchWithRotate: false,
   });
   map.touchZoomRotate.disableRotation();
+  /** Change the page's address without a new entry in the history. Safari refuses more than 100 changes in half a minute with an
+      error; the address then stays behind until the next change and nothing else breaks. */
+  function setAddress(url) {
+    try { history.replaceState(history.state, "", url); } catch { /* see above */ }
+  }
   map.on("moveend", () => {
     const url = new URL(location.href);
     const c = map.getCenter();
     url.hash = state.loc && (state.loc.me || state.loc.addr) ? ""
       : `mapa=${map.getZoom().toFixed(2)}/${c.lat.toFixed(4)}/${c.lng.toFixed(4)}`;
-    history.replaceState(history.state, "", url);
+    setAddress(url);
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
-  const colorExpr = ["match", ["get", "group"], ...Object.entries(GROUP_COLOR).flat(), "#17322a"];
+  /** The colours of our own map layers, taken from style.css, by layer and property. */
+  function ourColors() {
+    const group = ["match", ["get", "group"], ...GROUPS.flatMap((g) => [g, css(`--g-${g}`)]), css("--ink")];
+    const ink = css("--ink"), edge = css("--edge"), strong = css("--strong"), onStrong = css("--on-strong");
+    return {
+      "area-fill": { "fill-color": ink }, "area-line": { "line-color": ink },
+      clusters: { "circle-color": strong, "circle-stroke-color": edge }, "cluster-count": { "text-color": onStrong },
+      points: { "circle-color": group, "circle-stroke-color": ["case", ["==", ["get", "bio"], true], css("--stamp"), edge] },
+      "sel-dot": { "circle-color": group, "circle-stroke-color": edge }, selected: { "circle-stroke-color": ink },
+      loc: { "circle-color": css("--paper"), "circle-stroke-color": ink }, "loc-me": { "circle-color": css("--focus"), "circle-stroke-color": edge },
+      "round-line": { "line-color": ink }, "round-stops": { "circle-color": strong, "circle-stroke-color": edge }, "round-numbers": { "text-color": onStrong },
+    };
+  }
+
+  /* The base map (OpenFreeMap "positron") only exists in light colours. At night nightMap turns its greys upside down and adds
+     the page's spruce; its own dark style has town names that are hard to read. dayColors remembers the originals. */
+  const darkMode = window.matchMedia("(prefers-color-scheme: dark)");
+  const dayColors = [];
+  const probe = document.body.appendChild(document.createElement("i"));  // the browser reads any colour format for us
+  probe.hidden = true;
+  function nightMap(value, water) {
+    if (Array.isArray(value)) return value.map((v) => nightMap(v, water));  // colours inside a zoom expression
+    if (typeof value !== "string" || !/^(#|rgb|hsl)/.test(value)) return value;
+    probe.style.color = value;
+    const [r, g, b, a = 1] = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number);
+    const light = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+    return water ? `hsla(200, 30%, 9%, ${a})` : `hsla(155, ${light > 0.6 ? 24 : 10}%, ${Math.round(12 + (1 - light) * 78)}%, ${a})`;
+  }
+
+  /** Colour the whole map for day or night: once when it loads and again when the setting changes. */
+  function paintMap() {
+    for (const [layer, colors] of Object.entries(ourColors())) {
+      for (const [property, value] of Object.entries(colors)) map.setPaintProperty(layer, property, value);
+    }
+    for (const { layer, property, value } of dayColors) {
+      map.setPaintProperty(layer, property, darkMode.matches ? nightMap(value, /^water/.test(layer) && !/label|name/.test(layer)) : value);
+    }
+  }
+  darkMode.addEventListener("change", () => { if (map.getLayer("points")) paintMap(); });
 
   function localLabels() {
     // base map labels in the page's language where OSM has them ("Maďarsko" / "Hungary"), otherwise the local name
@@ -352,37 +430,48 @@
 
   function addLayers() {
     localLabels();
+    for (const l of map.getStyle().layers) {
+      for (const [property, value] of Object.entries(l.paint || {})) if (/color$/.test(property)) dayColors.push({ layer: l.id, property, value });
+    }
     // the search area: a faint disc around the chosen place
     map.addSource("area", { type: "geojson", data: fc([]) });
-    map.addLayer({ id: "area-fill", type: "fill", source: "area", paint: { "fill-color": "#17322a", "fill-opacity": 0.05 } });
+    map.addLayer({ id: "area-fill", type: "fill", source: "area", paint: { "fill-opacity": 0.05 } });
     map.addLayer({ id: "area-line", type: "line", source: "area",
-      paint: { "line-color": "#17322a", "line-width": 1.5, "line-opacity": 0.55, "line-dasharray": [3, 2] } });
+      paint: { "line-width": 1.5, "line-opacity": 0.55, "line-dasharray": [3, 2] } });
     map.addSource("places", { type: "geojson", data: fc([]), cluster: true, clusterRadius: 38, clusterMaxZoom: 11 });
     map.addLayer({ id: "clusters", type: "circle", source: "places", filter: ["has", "point_count"],
-      paint: { "circle-color": "#17322a", "circle-opacity": 0.88, "circle-stroke-color": "#fff", "circle-stroke-width": 2,
+      paint: { "circle-opacity": 0.88, "circle-stroke-width": 2,
                "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 50, 23, 200, 28] } });
     map.addLayer({ id: "cluster-count", type: "symbol", source: "places", filter: ["has", "point_count"],
-      layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 13, "text-font": ["Noto Sans Bold"] },
-      paint: { "text-color": "#fff" } });
+      layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 13, "text-font": ["Noto Sans Bold"] } });
     map.addLayer({ id: "points", type: "circle", source: "places", filter: ["!", ["has", "point_count"]],
       paint: {
-        "circle-color": colorExpr,
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 4.5, 14, 9],
         "circle-opacity": ["case", ["==", ["get", "approx"], true], 0.6, 1],
-        "circle-stroke-color": ["case", ["==", ["get", "bio"], true], "#2e6b45", "#ffffff"],
         "circle-stroke-width": ["case", ["==", ["get", "bio"], true], 3, 1.5],
       } });
     // the open place has its own source, so it shows even when the filters hide it (picked by name, far away)
     map.addSource("sel", { type: "geojson", data: fc([]) });
     map.addLayer({ id: "sel-dot", type: "circle", source: "sel",
-      paint: { "circle-radius": 8, "circle-color": colorExpr, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      paint: { "circle-radius": 8, "circle-stroke-width": 2 } });
     map.addLayer({ id: "selected", type: "circle", source: "sel",
-      paint: { "circle-radius": 15, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#17322a", "circle-stroke-width": 3 } });
+      paint: { "circle-radius": 15, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 3 } });
     // the chosen village (white) or the visitor's own position (blue)
     map.addSource("loc", { type: "geojson", data: fc([]) });
-    map.addLayer({ id: "loc", type: "circle", source: "loc",
-      paint: { "circle-radius": 7, "circle-color": ["case", ["get", "me"], "#2f6db5", "#ffffff"],
-               "circle-stroke-color": ["case", ["get", "me"], "#ffffff", "#17322a"], "circle-stroke-width": 3 } });
+    // a chosen town's dot lies under the places so it covers no number, the visitor's own dot on top
+    map.addLayer({ id: "loc", type: "circle", source: "loc", filter: ["!", ["get", "me"]],
+      paint: { "circle-radius": 7, "circle-stroke-width": 3 } }, "clusters");
+    map.addLayer({ id: "loc-me", type: "circle", source: "loc", filter: ["get", "me"],
+      paint: { "circle-radius": 7, "circle-stroke-width": 3 } });
+    // the shopping round: a line in the order of the visits and a number on every stop
+    map.addSource("round", { type: "geojson", data: fc([]) });
+    map.addLayer({ id: "round-line", type: "line", source: "round", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-width": 2.5, "line-opacity": 0.8 } });
+    map.addLayer({ id: "round-stops", type: "circle", source: "round", filter: ["has", "number"],
+      paint: { "circle-radius": 12, "circle-stroke-width": 2 } });
+    map.addLayer({ id: "round-numbers", type: "symbol", source: "round", filter: ["has", "number"],
+      layout: { "text-field": ["get", "number"], "text-size": 13, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true } });
+    paintMap();
 
     map.on("click", "clusters", (e) => {
       const f = e.features[0];
@@ -398,10 +487,46 @@
     map.on("moveend", debounce(() => { if (!state.loc && !state.selected) { state.shown = PAGE; renderList(); } }, 200));
   }
 
-  /* ---------- filtering: where (place + distance), BIO, then what to buy ---------- */
+  /* ---------- open now ---------- */
+  /** Do we know that the place is open now? On a public holiday only when it says so itself. */
+  const isOpen = (p) => !!p._open && p._open.open && !p._open.unsure;
+
+  /** "Otvorené do 17:00" or "Zatvorené, otvorí zajtra o 8:00"; empty when we don't know or a holiday makes it unsure. */
+  function openText(p) {
+    const s = p._open, short = (time) => time.replace(/^0/, "");
+    if (!s || s.unsure) return "";
+    if (s.open) return s.until ? T.openUntil(short(s.until)) : T.openAlways;
+    return s.next && s.next.days < 7 ? T.closedUntil(s.next.days, s.next.wd, short(s.next.time)) : T.closedNow;
+  }
+
+  /** Work out for every place whether it is open at this minute; returns whether anything changed. */
+  function updateOpen() {
+    state.now = AlecoHours.moment();
+    let changed = false;
+    for (const { properties: p } of state.all) {
+      if (!p.hours) continue;
+      const before = openText(p);
+      p._open = AlecoHours.status(p.hours, state.now);
+      changed ||= before !== openText(p);
+    }
+    return changed;
+  }
+
+  /** On a public holiday, a line above the list that explains what it means for the shops. */
+  function renderHoliday() {
+    const { y, m, d, min } = state.now, day = AlecoHours.holiday(y, m, d);
+    const eve = m === 12 && d === 24;
+    $("#holiday").hidden = !day || !!state.selected;
+    $("#holiday").textContent = !day ? "" : eve && min < 720 ? T.holidayEve : day.shut ? T.holidayShut : T.holiday;
+  }
+
+  /* ---------- filtering: where (place + distance), BIO, open now, then what to buy ---------- */
   function filter() {
     const r = state.loc ? state.radius : 0;
-    const base = state.all.filter((f) => (!state.bioOnly || f.properties.bio) && (!r || state.dist.get(f.properties.id) <= r));
+    const near = state.all.filter((f) => (!state.bioOnly || f.properties.bio) && (!r || state.dist.get(f.properties.id) <= r));
+    const base = state.openNow ? near.filter((f) => isOpen(f.properties)) : near;
+    state.unsureOpen = !state.openNow ? 0 : near.filter(({ properties: p }) => (!p._open || p._open.unsure)
+      && (state.buy === "all" || p.buy?.includes(state.buy))).length;
     const counts = { all: base.length };
     let unknown = 0;
     for (const f of base) {
@@ -425,8 +550,12 @@
     }
   }
 
-  // with a product chosen, say how many places nearby may sell it too but do not tell us what they sell
+  // with a product chosen, say how many places nearby may sell it too but do not tell us what they sell;
+  // with "open now", how many we left out because we don't know their hours
   function renderHint() {
+    renderHoliday();
+    $("#openHint").textContent = state.unsureOpen ? T.openHint(state.unsureOpen, fmtNum(state.unsureOpen)) : "";
+    $("#openHint").hidden = !state.unsureOpen || !!state.selected;
     const n = state.unknown;
     // "more" only when the list shows some places already
     $("#hint").innerHTML = !n ? "" : T.hint(n, fmtNum(n), state.matches.length > 0, !!(state.loc && state.radius))
@@ -435,6 +564,7 @@
   }
 
   function emptyMessage(what) {
+    if (state.openNow) return `<li class="empty">${T.nothingOpen} <button type="button" class="link-btn" data-closed>${T.showClosed}</button></li>`;
     if (state.loc && state.radius) {
       const next = RADII[RADII.indexOf(state.radius) + 1];
       return `<li class="empty">${T.nothingNear(state.radius, state.loc, what)}
@@ -451,7 +581,7 @@
     const what = state.buy === "all" ? "" : ` ${BUY_BY_ID[state.buy].with}`;
     const where = loc ? (state.radius ? T.within(state.radius, loc) : T.nearest(loc)) : overview ? T.overview : T.mapCentre;
     $("#count").innerHTML = n ? `<strong>${fmtNum(n)}</strong> ${T.places(n)}${what}${where}` : "";
-    $("#shareSearch").hidden = !n || !((state.loc && !state.loc.me && !state.loc.addr) || state.buy !== "all" || state.bioOnly);
+    $("#shareSearch").hidden = !n || !((state.loc && !state.loc.me && !state.loc.addr) || state.buy !== "all" || state.bioOnly || state.openNow);
     const list = $("#list");
     if (!n) {
       list.innerHTML = emptyMessage(what);
@@ -470,12 +600,14 @@
       const label = fold(p._n).startsWith(fold(labelOf(p))) ? "" : labelOf(p);
       const where = p._generic ? p.address || okresOf(p) : place(p) || p.address;
       const head = tiered && r === 1 && !headed && (headed = true) && i > 0 ? `<li class="group-head">${T.laterHead}</li>` : "";
-      return `${head}<li><button class="item" data-id="${esc(p.id)}" style="--c:${GROUP_COLOR[p.group] || "#17322a"}">
+      const open = openText(p);
+      return `${head}<li class="row"><button class="item" data-id="${esc(p.id)}" style="--c:${colorOf(p.group)}">
         <span class="dot" aria-hidden="true"></span>
         <span class="name">${esc(p._n)}${p.bio ? `<span class="bio-mini" title="${T.bioTitle}">BIO</span>` : ""}${p.checked ? `<span class="ok-mini" title="${T.verifiedTitle}">${T.verified}</span>` : ""}</span>
         ${loc ? `<span class="km">${fmtKm(d)}</span>` : "<span></span>"}
         <span class="meta">${esc([label, where].filter(Boolean).join(", "))}</span>
-      </button></li>`;
+        ${open ? `<span class="meta${isOpen(p) ? " open" : ""}">${open}</span>` : ""}
+      </button>${tickButton(p)}</li>`;
     }).join("") + (n > state.shown
       ? `<li class="more"><button type="button" class="btn ghost" id="more">${T.more(fmtNum(Math.min(PAGE, n - state.shown)), fmtNum(n - state.shown))}</button></li>`
       : "");
@@ -502,6 +634,14 @@
     </svg>`;
   }
 
+  /** The address for Google Maps where our own point is only the middle of the village, otherwise nothing. Places from
+      OpenStreetMap were mapped where they are; certified producers are placed from their certificate, so Google gets
+      "Páleničné 815/20, 976 52 Čierny Balog" and finds the house. */
+  function postalAddress(p) {
+    if (p.source === "osm" || !p.address || p.precision === "exact") return "";
+    return [p.address, [p.postcode, p.city || p.obec].filter(Boolean).join(" "), "Slovensko"].filter(Boolean).join(", ");
+  }
+
   function showDetail(f) {
     const p = f.properties;
     const [lon, lat] = f.geometry.coordinates;
@@ -519,16 +659,18 @@
       p.bioExpired && [T.fCert, T.certExpired(certLink, fmtDate(p.cert_expires))],
       p.products && [p.bio ? T.fCertProducts : p.bioExpired ? T.fOldCertProducts : T.fOffer, esc(p.products)],
       p.premises && [T.fPremises, esc(p.premises).replace(/; /g, "<br>")],
-      p.hours && [T.fHours, esc(fmtHours(p.hours)).replace(/\n/g, "<br>")],
+      p.hours && [T.fHours, (openText(p) ? `<strong class="${isOpen(p) ? "open" : ""}">${openText(p)}</strong><br>` : "")
+        + esc(fmtHours(p.hours)).replace(/\n/g, "<br>") + (p._open?.unsure ? `<br><span class="small">${T.holidayHours}</span>` : "")],
       tel && [T.fPhone, `<a href="tel:${esc(tel)}" data-track="zavolat">${esc(p.phone)}</a>`],
       web && [T.fWeb, `<a href="${esc(web)}" target="_blank" rel="noopener" data-track="web">${esc(web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`],
     ].filter(Boolean);
+    const onlyCertificate = p.source === "traces" && !p.checked;  // it says what they make, not whether they sell it to people
     const edited = p.osm_edited ? +p.osm_edited.slice(0, 4) : 0;
-    const stale = edited && edited <= new Date().getFullYear() - 5;
+    const stale = edited && edited <= new Date().getFullYear() - 5 && !p.checked;  // a hand check is newer than the map's own date
     const noContact = !p.phone && !web && !p.hours;
     const note = [
       noContact && (p.source === "osm" ? T.noContactOsm : T.noContact),
-      p.cert && !p.checked && p.source !== "osm" && T.certNoSale,
+      p.cert && onlyCertificate && T.certNoSale,
       p.web_dead && T.webDead,
       stale && T.stale(edited),
     ].filter(Boolean).join(" ");
@@ -536,34 +678,29 @@
     const osmType = { n: "node", w: "way", r: "relation" }[osm[0]];
     const osmUrl = osm ? `https://www.openstreetmap.org/${osmType}/${osm.slice(1)}` : "";
     const editUrl = osm ? `https://www.openstreetmap.org/edit?${osmType}=${osm.slice(1)}` : "";
-    const source = p.source === "osm"
+    const source = p.source === "web" ? (web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${T.ownWeb}</a>` : T.ownWeb) : p.source === "osm"
       ? `<a href="${osmUrl}" target="_blank" rel="noopener">OpenStreetMap</a>${p.cert ? ` ${T.and} <a href="${CERT_PDF(p.cert)}" target="_blank" rel="noopener">${T.register}</a>` : ""}`
       : `<a href="${CERT_PDF(p.cert)}" target="_blank" rel="noopener">${T.registerTraces}</a>`;
 
-    // what the place is listed under in "Čo chcete kúpiť?"; a certificate only says what they make, not that they sell it
+    // what the place is listed under in "Čo chcete kúpiť?"
     const buys = (p.buy || []).map((k) => BUY_BY_ID[k]?.label).filter(Boolean);
-    const buyLine = buys.length ? `<p class="buys">${p.cert && !p.checked && p.source !== "osm" ? T.produce : T.canBuy}: `
+    const buyLine = buys.length ? `<p class="buys">${p.cert && onlyCertificate ? T.produce : T.canBuy}: `
       + buys.map((l) => `<span class="tag">${l}</span>`).join(" ") + "</p>" : "";
     // "Nahlásiť chybu": an e-mail with the place filled in, which anyone can send (the OSM editor needs an account)
     const link = `${location.origin}${location.pathname}?miesto=${encodeURIComponent(p.id)}`;
     const report = mailto(`ALECO: ${p._n}`, T.reportBody(p._n, p.obec, link));
-    // "Navigovať": places from OpenStreetMap were mapped where they are, so Google gets that point. Certified producers
-    // are placed from their certificate address, often only at the village centre, so Google gets the address itself
-    // ("Páleničné 815/20, 976 52 Čierny Balog") and finds the house.
-    const navTo = p.source !== "osm" && p.address && p.precision !== "exact"
-      ? [p.address, [p.postcode, p.city || p.obec].filter(Boolean).join(" "), "Slovensko"].filter(Boolean).join(", ")
-      : `${lat},${lon}`;
-    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navTo)}`;
+    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(postalAddress(p) || `${lat},${lon}`)}`;
 
     // the buttons come right after the name, so on a phone "Navigovať" is visible without scrolling
     $("#detail").innerHTML = `
       <p class="back"><button type="button" class="link-btn" id="back">${T.back}</button></p>
       <h2>${esc(p._n)}</h2>
-      <p class="kind" style="--c:${GROUP_COLOR[p.group] || "#17322a"}"><span class="dot" aria-hidden="true"></span>${esc(labelOf(p))}</p>
+      <p class="kind" style="--c:${colorOf(p.group)}"><span class="dot" aria-hidden="true"></span>${esc(labelOf(p))}</p>
       ${buyLine}
       <div class="actions">
         <a class="btn" href="${esc(navUrl)}" target="_blank" rel="noopener" data-track="navigovat">${T.navigate}</a>
         ${tel ? `<a class="btn ghost" href="tel:${esc(tel)}" data-track="zavolat">${T.call}</a>` : ""}
+        <button type="button" class="btn ghost" data-round="${esc(p.id)}" aria-pressed="${state.round.includes(p.id)}">${state.round.includes(p.id) ? T.roundRemove : T.roundAdd}</button>
         <button type="button" class="btn ghost" id="share">${T.share}</button>
         <a class="btn ghost" href="${esc(report)}" data-track="nahlasit-chybu">${T.report}</a>
       </div>
@@ -571,7 +708,8 @@
         <p>${T.certificate(certLink, p.cert_expires ? fmtDate(p.cert_expires) : "")}</p></div>` : ""}
       <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
       ${note ? `<p class="note">${note}</p>` : ""}
-      <p class="source">${T.source}: ${source}${editUrl ? `. ${T.editOsm} <a href="${editUrl}" target="_blank" rel="noopener">${T.editOsmLink}</a>` : ""}</p>`;
+      <p class="source">${T.source}: ${source}${editUrl ? `. ${T.editOsm} <a href="${editUrl}" target="_blank" rel="noopener">${T.editOsmLink}</a>` : ""}</p>
+      <p class="source"><a href="pre-farmarov/?miesto=${encodeURIComponent(p.id)}">${T.mine}</a></p>`;
     $("#back").addEventListener("click", deselect);
     $("#share").addEventListener("click", () => share(p));
   }
@@ -593,6 +731,7 @@
   function share(p) {
     const url = new URL(location.href);
     url.hash = "";
+    url.searchParams.delete("okruh");
     url.searchParams.set("miesto", p.id);
     track("zdielat-miesto", p._n);
     shareLink($("#share"), { title: p._n, url: url.href }, T.share);
@@ -610,16 +749,91 @@
     set("km", loc && state.radius !== 25 ? String(state.radius) : "");
     set("co", state.buy !== "all" ? state.buy : "");
     set("bio", state.bioOnly ? "1" : "");
+    set("otvorene", state.openNow ? "1" : "");
+    set("okruh", state.round.join(","));
     set("miesto", state.selected);
-    history.replaceState(null, "", url);
+    setAddress(url);
   }
 
   function shareSearch() {
     const url = new URL(location.href);
     url.hash = "";  // the link sets the area itself
     url.searchParams.delete("miesto");
+    url.searchParams.delete("okruh");
     track("zdielat-vyber");
     shareLink($("#shareSearch"), { title: "ALECO", text: $("#count").textContent.trim(), url: url.href }, T.shareSearch);
+  }
+
+  /* ---------- shopping round: tick places, get one route through all of them ---------- */
+  /** The round button of a list row: a plus, or a tick when the place is in the round. */
+  function tickButton(p) {
+    const on = state.round.includes(p.id);
+    return `<button type="button" class="tick" data-round="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${on ? T.roundRemove : T.roundAdd}: ${p._n}`)}" title="${on ? T.roundRemove : T.roundAdd}"></button>`;
+  }
+
+  /** Add a place to the round or take it out. */
+  function toggleRound(id) {
+    const on = state.round.includes(id);
+    if (!on && state.round.length >= AlecoRound.MAX) { $("#roundNote").textContent = T.roundFull(AlecoRound.MAX); openRound(true); return; }
+    state.round = on ? state.round.filter((x) => x !== id) : [...state.round, id];
+    track(on ? "okruh/odobrat" : "okruh/pridat", state.byId.get(id)?.properties._n);
+    renderRound();
+    syncUrl();
+  }
+
+  /** The places of the round as stops for round.js, in the order of the shortest way from the chosen town. */
+  function roundStops() {
+    const stops = state.round.map((id) => state.byId.get(id)).map(({ properties: p, geometry }) => ({ id: p.id, c: geometry.coordinates, address: postalAddress(p), p }));
+    return AlecoRound.order(stops, state.loc?.c || null);
+  }
+
+  /** Show the round everywhere: the bar under the list, the buttons and the line on the map. */
+  function renderRound() {
+    const stops = roundStops(), n = stops.length;
+    state.round = stops.map((s) => s.id);
+    if (!n) state.roundOpen = false;
+    $("#round").hidden = !n;
+    $("#roundTitle").textContent = T.roundBar(n);
+    $("#roundStart").textContent = state.loc ? T.roundFrom(state.loc) : "";
+    $("#roundStart").hidden = !state.loc;
+    $("#roundStops").innerHTML = stops.map(({ p }) => `<li><button type="button" class="link-btn" data-open="${esc(p.id)}">${esc(p._n)}</button>
+      <span class="small">${esc([p._generic ? "" : p.obec, p.approx ? T.roundCenter : ""].filter(Boolean).join(", "))}</span>
+      <button type="button" class="drop" data-round="${esc(p.id)}" aria-label="${esc(`${T.roundRemove}: ${p._n}`)}" title="${T.roundRemove}"></button></li>`).join("");
+    $("#roundNote").textContent = n < 2 ? T.roundOne : T.roundLength(fmtKm(AlecoRound.length(stops, state.loc?.c || null))) + (n > 4 ? ` ${T.roundPhones}` : "");
+    if (n) { $("#roundGoogle").href = AlecoRound.googleUrl(stops); $("#roundMapy").href = AlecoRound.mapyUrl(stops); }
+    openRound(state.roundOpen);
+    for (const b of document.querySelectorAll("[data-round]")) {
+      const on = state.round.includes(b.dataset.round), text = on ? T.roundRemove : T.roundAdd;
+      if (b.classList.contains("drop")) continue;
+      b.setAttribute("aria-pressed", on);
+      if (b.classList.contains("tick")) { b.title = text; b.setAttribute("aria-label", b.getAttribute("aria-label").replace(/^.*?: /, `${text}: `)); }
+      else b.textContent = text;
+    }
+    drawRound(stops);
+  }
+
+  /** The round on the map: a line through the stops and their numbers. */
+  function drawRound(stops) {
+    if (!map.getSource("round")) return;
+    const line = [...(state.loc && !state.loc.me ? [state.loc.c] : []), ...stops.map((s) => s.c)];
+    map.getSource("round").setData(fc([
+      ...(line.length > 1 ? [{ type: "Feature", geometry: { type: "LineString", coordinates: line }, properties: {} }] : []),
+      ...stops.map((s, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: s.c }, properties: { number: String(i + 1) } }))]));
+  }
+
+  /** Unfold or fold the round. */
+  function openRound(on) {
+    state.roundOpen = on;
+    $("#roundBar").setAttribute("aria-expanded", on);
+    $("#roundBody").hidden = !on;
+  }
+
+  /** Move the map so that every stop is visible. */
+  function fitRound() {
+    const points = [...(state.loc ? [state.loc.c] : []), ...state.round.map((id) => state.byId.get(id).geometry.coordinates)];
+    if (!points.length) return;
+    const xs = points.map((c) => c[0]), ys = points.map((c) => c[1]);
+    map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 56, maxZoom: 13 });
   }
 
   function select(id, fly = true) {
@@ -629,7 +843,7 @@
     showDetail(f);
     $("#list").hidden = true;
     $("#countRow").hidden = true;
-    $("#hint").hidden = true;
+    for (const line of ["#hint", "#openHint", "#holiday", "#gone"]) $(line).hidden = true;
     $("#detail").hidden = false;
     // the card starts at the top of the panel; on phones it would otherwise open below the search and filters
     $("#detail").scrollIntoView({ block: "start" });
@@ -692,6 +906,7 @@
   function setLoc(loc) {
     state.loc = loc;
     state.dist = new Map(loc ? state.all.map((f) => [f.properties.id, km(loc.c, f.geometry.coordinates)]) : []);
+    if (state.round.length) renderRound();  // the shortest way starts from here now
     $("#nearRow").hidden = !loc;
     if (state.selected) deselect();
     render();
@@ -864,7 +1079,7 @@
       if (x.kind === "combo") return suggestItem(i, "basket", "", T.combo(x.b.label, esc(x.v.name)), T.nearby);
       if (x.kind === "addr") return suggestItem(i, "pin", "", `<strong>${esc(x.a.label)}</strong>`, T.address);
       const p = x.f.properties;
-      return suggestItem(i, "dot", `--c:${GROUP_COLOR[p.group] || "#17322a"}`,
+      return suggestItem(i, "dot", `--c:${colorOf(p.group)}`,
         `<strong>${esc(p._n)}</strong>${p.obec && !p._generic ? `<span class="small">, ${esc(p.obec)}</span>` : ""}`, esc(labelOf(p)));
     }).join("") || (state.addrPending ? `<p class="suggest-none">${T.addrSearching}</p>`
       : state.obce && fold(q).length >= 3 ? `<p class="suggest-none">${T.noneFound(esc(q))}</p>` : "");
@@ -909,7 +1124,7 @@
   /* ---------- controls ---------- */
   $("#chips").innerHTML = [{ id: "all", label: T.all }, ...BUY].map((b) =>
     `<button type="button" class="chip" data-buy="${b.id}" aria-pressed="${b.id === "all"}">${b.label} <span class="n"></span></button>`).join("");
-  $("#legend").innerHTML = GROUPS.map((g) => `<li><span class="dot" style="--c:${g.color}" aria-hidden="true"></span>${T.groups[g.id]}</li>`).join("")
+  $("#legend").innerHTML = GROUPS.map((g) => `<li><span class="dot" style="--c:${colorOf(g)}" aria-hidden="true"></span>${T.groups[g]}</li>`).join("")
     + `<li><span class="dot bio" aria-hidden="true"></span>${T.bioLegend}</li>`;
 
   $("#chips").addEventListener("click", (e) => {
@@ -926,7 +1141,44 @@
     setLoc(null);
   });
   $("#bioOnly").addEventListener("change", (e) => { state.bioOnly = e.target.checked; if (state.selected) deselect(); render(); syncUrl(); });
+  /** Show only places that are open now, or everything again. */
+  function setOpenNow(on) {
+    state.openNow = $("#openNow").checked = on;
+    updateOpen();
+    if (state.selected) deselect();
+    render();
+    syncUrl();
+    if (on) track("filter/otvorene");
+  }
+  $("#openNow").addEventListener("change", (e) => setOpenNow(e.target.checked));
   $("#shareSearch").addEventListener("click", shareSearch);
+  for (const id of ["roundGoogle", "roundMapy", "roundShare", "roundClear"]) $(`#${id}`).textContent = T[id];
+  // opening and closing times pass while the page is open
+  setInterval(() => {
+    if (document.hidden || !updateOpen()) return;
+    if (state.openNow) filter();
+    renderHoliday();
+    if (state.selected) showDetail(state.byId.get(state.selected));
+    else { renderChips(); renderHint(); renderList(); }
+  }, 60000);
+
+  // the plus in a row, the button on a card and the × in the round all carry data-round
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-round]");
+    if (b) toggleRound(b.dataset.round);
+  });
+  $("#roundBar").addEventListener("click", () => { openRound(!state.roundOpen); if (state.roundOpen) fitRound(); });
+  $("#roundStops").addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) { openRound(false); select(b.dataset.open); } });
+  $("#roundGoogle").addEventListener("click", () => track("okruh/google"));
+  $("#roundMapy").addEventListener("click", () => track("okruh/mapy"));
+  $("#roundClear").addEventListener("click", () => { state.round = []; renderRound(); syncUrl(); });
+  $("#roundShare").addEventListener("click", () => {
+    const url = new URL(location.pathname, location.origin);  // only the places, never where the visitor starts
+    url.searchParams.set("okruh", state.round.join(","));
+    if (EN) url.searchParams.set("lang", "en");
+    track("okruh/zdielat");
+    shareLink($("#roundShare"), { title: T.roundBar(state.round.length), url: url.href }, T.roundShare);
+  });
 
   const q = $("#q");
   q.addEventListener("focus", () => {
@@ -1002,6 +1254,7 @@
     }
     const r = e.target.closest("[data-radius]");
     if (r) { setRadius(+r.dataset.radius); return; }
+    if (e.target.closest("[data-closed]")) { setOpenNow(false); return; }
     const b = e.target.closest(".item");
     if (b) select(b.dataset.id);
   });
@@ -1018,6 +1271,9 @@
   });
   $("#aboutBtn").addEventListener("click", () => $("#aboutDialog").showModal());
   $("#privacyBtn").addEventListener("click", () => $("#privacyDialog").showModal());
+  // the district, product and farmers' pages have no dialogs of their own and link here
+  const wanted = { "#sukromie": "#privacyDialog", "#udaje": "#aboutDialog" }[location.hash];
+  if (wanted) $(wanted).showModal();
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.selected && !document.querySelector("dialog[open]")) deselect(); });
 
   /* ---------- load ---------- */
@@ -1029,7 +1285,7 @@
   // add our layers as soon as the style is parsed; "load" alone waits for every base-map tile, which can take long
   const mapReady = new Promise((res) => { map.once("style.load", res); map.once("load", res); });
 
-  dataReady.then((d) => {
+  dataReady.then(async (d) => {
     for (const f of d.features) {
       const p = f.properties;
       p.group = catOf(p).group;
@@ -1043,19 +1299,34 @@
       state.byId.set(p.id, f);
     }
     state.all = d.features;
+    updateOpen();
     const m = d.metadata || {};
     if (m.generated) $("#generated").textContent = T.updated(fmtDate(m.generated));
     const bio = d.features.filter((f) => f.properties.bio).length;
     $("#stats").textContent = T.stats(fmtNum(d.features.length), fmtNum(bio));
     // a shared search: ?kde=Pezinok&okres=Pezinok&km=10&co=syr&bio=1&miesto=<id>
-    const co = START.get("co"), radius = START.get("km"), kde = START.get("kde"), id = START.get("miesto");
+    // a place that a mapper has drawn again has a new number: links shared before that, and printed signs, still lead to it
+    // (scripts/refresh.py writes the list; it is only asked for when a number is unknown)
+    const linked = [START.get("miesto"), ...(START.get("okruh") || "").split(",")].filter((x) => x && !state.byId.has(x));
+    const moved = linked.length ? await fetch("data/moved.json").then((r) => r.json()).catch(() => ({})) : {};
+    const now = (x) => moved[x] || x;
+    const co = START.get("co"), radius = START.get("km"), kde = START.get("kde"), id = START.get("miesto") && now(START.get("miesto"));
+    if (id && !state.byId.has(id)) { $("#gone").textContent = T.gone; $("#gone").hidden = false; }
     if (kde || co || radius !== null || START.get("bio")) track("odkaz/hladanie");  // arrived through a shared search
     if (id) track("odkaz/miesto");
     if (BUY_BY_ID[co]) state.buy = co;
     if (START.get("bio") === "1") { state.bioOnly = true; $("#bioOnly").checked = true; }
+    if (START.get("otvorene") === "1") { state.openNow = true; $("#openNow").checked = true; }
+    // a shared shopping round: ?okruh=<id>,<id>; places that have left the map since are skipped
+    state.round = [...new Set((START.get("okruh") || "").split(",").map(now))].filter((x) => state.byId.has(x)).slice(0, AlecoRound.MAX);
+    state.roundOpen = state.round.length > 1 && !id;
+    if (state.round.length) { track("odkaz/okruh"); renderRound(); }
     if (radius !== null && RADII.includes(+radius)) { state.radius = +radius; $("#radius").value = String(+radius); }
     render();
-    const openPlace = () => { if (id && state.byId.has(id)) select(id, !linkHadMapView); };
+    const openPlace = () => {
+      if (id && state.byId.has(id)) select(id, !linkHadMapView);
+      else if (state.round.length && !linkHadMapView) fitRound();
+    };
     if (!kde) { openPlace(); return; }
     loadObce().then(() => {
       const okres = START.get("okres");
@@ -1066,10 +1337,28 @@
   }).catch(() => {
     $("#list").innerHTML = `<li class="empty">${T.loadFailed}</li>`;
   });
+  /* ---------- weak signal: sw.js keeps a copy of the page and the list, so ALECO opens on a farm road too ---------- */
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((worker) => {
+      // the first visit loaded its files before the worker existed: tell it which ones to keep
+      const own = performance.getEntriesByType("resource").map((r) => r.name).filter((u) => u.startsWith(location.origin));
+      worker.active.postMessage({ keep: [location.origin + location.pathname, ...own] });
+    }).catch(() => { /* private windows and old browsers: the page works without a copy */ });
+  }
+  /** Say it when there is no signal: the list works, the map may stay empty. */
+  function renderOffline() {
+    $("#offline").hidden = navigator.onLine;
+    $("#offline").textContent = navigator.onLine ? "" : T.offline;
+  }
+  window.addEventListener("online", renderOffline);
+  window.addEventListener("offline", renderOffline);
+  renderOffline();
+
   Promise.all([dataReady, mapReady]).then(() => {
     addLayers();
     filter();
     drawArea();
+    drawRound(roundStops());
     if (state.selected) map.getSource("sel").setData(fc([state.byId.get(state.selected)]));
   }).catch((e) => console.error("map setup failed:", e));
 })();
