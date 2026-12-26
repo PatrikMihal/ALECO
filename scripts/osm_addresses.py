@@ -9,6 +9,8 @@ Input : the extract scripts/fetch_sources.py downloads, site/data/places.geojson
 Output: data/raw/osm_addresses.json
 Run   : uv run --no-project --with osmium==4.3.2 python scripts/osm_addresses.py      (about 80 s), then build_seed.py again
         (part of scripts/refresh.py)
+        with two file names it does the same for addresses of our own, for example shops from the food register that are not on the
+        map yet: osm_addresses.py new.json found.json, where new.json is [{"id", "address", "city", "at": [lat, lon] nearby}]
 """
 import json
 import math
@@ -42,16 +44,20 @@ def to_segment(p, a, b):
     return math.hypot(px - ax - t * (bx - ax), py - ay - t * (by - ay))
 
 
-def main():
-    """Find the candidate houses for every certified producer and write them down."""
-    want, numbers = {}, {}
+def producers():
+    """The certified producers on the map: where to look for their houses."""
     for f in json.loads((ROOT / "site/data/places.geojson").read_text())["features"]:
         p = f["properties"]
-        if p["source"] != "traces" or not p.get("address"):
-            continue
-        lon, lat = f["geometry"]["coordinates"]
+        if p["source"] == "traces" and p.get("address"):
+            yield {"id": p["id"], "address": p["address"], "city": p.get("city", ""), "at": f["geometry"]["coordinates"][::-1]}
+
+
+def main(source=None, out=None):
+    """Find the candidate houses for every certified producer, or for the addresses in a file, and write them down."""
+    want, numbers = {}, {}
+    for p in json.loads(Path(source).read_text(encoding="utf-8")) if source else producers():
         s, a, b = parse(p["address"])
-        w = {"address": p["address"], "city": p.get("city", ""), "at": [lat, lon], "names": {fold(p.get("city", "")), s}, "num": [a, b], "c": []}
+        w = {"address": p["address"], "city": p["city"], "at": p["at"], "names": {fold(p["city"]), s}, "num": [a, b], "c": []}
         want[p["id"]] = w
         for x in {a, b} - {""}:
             numbers.setdefault(x, []).append(p["id"])
@@ -109,14 +115,14 @@ def main():
             near = [to_segment(h, a, b) for a, b in segs if abs(a[0] - h[0]) < 0.03 and abs(a[1] - h[1]) < 0.04]
             h.append(round(min(near)) if near else None)
     names = {x for w in want.values() for x in w["names"]}
-    OUT.write_text(json.dumps({
+    Path(out or OUT).write_text(json.dumps({
         "want": {i: {"address": w["address"], "city": w["city"], "c": w["c"]} for i, w in want.items()},
         "places": [p for p in places if p[0] in names or any(p[0] in x.split() for x in names)],
         "settlements": sorted({p[0] for p in places if p[3] in ("city", "town", "village", "hamlet", "suburb")})},
         ensure_ascii=False))
     print(f"{n} houses with a number we look for in {time.time() - t0:.0f} s; {sum(1 for w in want.values() if w['c'])} of {len(want)} "
-          f"producers have candidates; {len(places)} named places")
+          f"addresses have candidates; {len(places)} named places")
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:3])

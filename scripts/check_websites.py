@@ -24,10 +24,12 @@ PARKED = re.compile(r"doména (je )?na predaj|domain (is )?for sale|this domain|
                     r"domena na prodej|registrácia domén|websupport\.sk - |coming soon|under construction|"
                     r"stránka sa pripravuje|pripravujeme|account suspended|index of /|default web site page|"
                     r"it works!|plesk|cpanel|hostcreators|domény a hosting|obchod bol už odstránený", re.I)  # the last one: Shoptet
+BLOCKS_ROBOTS = (401, 403, 429, 503)  # the server is alive, it only refuses us
 ARCHIVE = threading.Semaphore(2)  # at most two questions to the Internet Archive at a time
 # The server picks up and drops the line. That says nothing about its other visitors: in 2026 the hosting company Webglobe answered none
-# of our requests, not even from a browser, and 28 websites counted as dead although the Internet Archive kept seeing them.
-HANGS_UP = re.compile(r"EOF occurred|closed connection|reset by peer", re.I)
+# of our requests, not even from a browser, and 28 websites counted as dead although the Internet Archive kept seeing them. On some
+# days it picks up and says nothing.
+HANGS_UP = re.compile(r"EOF occurred|closed connection|reset by peer|handshake operation timed out", re.I)
 # domains that were bought by somebody else, or lost their website; seen on the map in 2026
 CASINO = re.compile(r"(online|zahrani[cč]n\w*|najlep\w+|bonus|kasa|bez depozytu)\W.*(casin|kas[ií]n|kasyn|kaszin)|"
                     r"(casin|kas[ií]n|kasyn|kaszin)\w*\W.*(online|bonus|hra[ťc]|slot|slovák|slovak)", re.I)
@@ -83,8 +85,11 @@ def check(url):
             title = " ".join((m.group(1) if m else "").split())[:120]
             res.update(status=status, final_url=final, title=title)
             text = title + " " + words(body)[:4000]
-            if lost(title, text) or (not title and len(re.sub(r"\s+", "", text)) < 200
-                                        and "<script" not in body.lower()):
+            if lost(title, text):
+                res["reason"] = "parked or empty page"
+            elif body.strip() and "<" not in body:  # a bare "OK" is what some servers tell robots; people get the website
+                res.update(ok=1, reason="no page for robots, only: " + " ".join(body.split())[:40])
+            elif not title and len(re.sub(r"\s+", "", text)) < 200 and "<script" not in body.lower():
                 res["reason"] = "parked or empty page"
             else:
                 res["ok"] = 1
@@ -92,7 +97,7 @@ def check(url):
             return res
         except urllib.error.HTTPError as e:
             res.update(status=e.code, reason=f"HTTP {e.code}")
-            if e.code in (401, 403, 429, 503):  # alive, just blocking robots
+            if e.code in BLOCKS_ROBOTS:
                 res["ok"] = 1
             return res
         except ssl.SSLError as e:
@@ -156,7 +161,7 @@ def recheck(res):
     if parts.path not in ("", "/"):  # a deep link that moved: fall back to the home page
         root = f"{parts.scheme}://{parts.netloc}/"
         code, final = curl_status(root)
-        if 200 <= code < 400:
+        if 200 <= code < 400 or code in BLOCKS_ROBOTS:
             res.update(ok=1, status=code, final_url=root, reason="page gone, home page works: use " + root)
     if not res["ok"] and not res["reason"].startswith("HTTP "):
         seen, title, text = in_archive(res["url"])
@@ -167,6 +172,12 @@ def recheck(res):
             known = f"the Internet Archive last saw it on {seen}" if seen else "the Internet Archive does not know it"
             res.update(ok=1, final_url=res["url"], title=title, reason=f"no answer to us; {known}")
     return res
+
+
+def second_chance(res, fine):
+    """Once more, at the end of the run, for a website that was fine last time (its address is in `fine`) and is dead now. The reason
+    may be here: in December 2026 the computer fell asleep in the middle of a run, and four living websites counted as dead."""
+    return recheck(check(res["url"])) if not res["ok"] and res["url"] in fine else res
 
 
 def rows(path):
@@ -181,11 +192,14 @@ def main():
     """Test all websites and write down which ones answer."""
     places = [f["properties"] for f in json.loads((ROOT / "site/data/places.geojson").read_text(encoding="utf-8"))["features"]]
     raw = ROOT / "data/raw/osm_sk.json"
-    urls = addresses(places, rows(ROOT / "data/checks/places_checks.csv"), rows(OUT), raw.read_text(encoding="utf-8") if raw.exists() else "")
+    before = rows(OUT)
+    fine = {r["url"] for r in before if r["ok"] == "1"}
+    urls = addresses(places, rows(ROOT / "data/checks/places_checks.csv"), before, raw.read_text(encoding="utf-8") if raw.exists() else "")
     print(f"checking {len(urls)} websites", flush=True)
     with cf.ThreadPoolExecutor(8) as ex:
         results = list(ex.map(check, urls))
         results = list(ex.map(recheck, results))
+        results = list(ex.map(lambda r: second_chance(r, fine), results))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(results[0].keys()))

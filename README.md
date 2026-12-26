@@ -9,7 +9,7 @@ A free, open-source map of farms, salaše, bakeries, milk vending machines, mark
 - `site/data/obce.json`: all ~2,900 municipalities with their centre, so the search box can find any village or town, also one with nothing on the map. Loaded only when someone uses the search.
 - `site/data/kraje.geojson`: region outlines. Still generated, but the page no longer loads them since the location search replaced the region filter.
 - `site/fonts/`, `site/vendor/maplibre-gl-4.7.1/`: fonts and the map library, served from the site itself so visitors' browsers only contact OpenFreeMap (for map tiles), GoatCounter (anonymous visit counts, see below) and, for typed addresses, Photon. MapLibre came from the npm package, checked against its published sha512.
-- `site/hours.js` reads opening hours, `site/round.js` puts a shopping trip in order and builds its route links, `site/sw.js` keeps a copy for weak signal, `site/contact.js` holds the operator's name and e-mail. The first two know nothing about the page, so the tests can run them on their own.
+- `site/hours.js` reads opening hours, `site/round.js` puts a shopping trip in order and builds its route links, `site/search.js` decides what to offer for a typed address, `site/sw.js` keeps a copy for weak signal, `site/contact.js` holds the operator's name and e-mail. The first three know nothing about the page, so the tests can run them on their own.
 - `site/okres/`, `site/produkt/`, `site/sitemap.xml`: a page for every district and product, written by `scripts/build_pages.py`. Never edit them by hand.
 - `site/pre-farmarov/`: the page for farmers and producers. `site/pages.css` holds the look of all these pages.
 - `site/data/moved.json`: places that got a new number in OpenStreetMap (old number → new number), so that shared links and printed signs keep working.
@@ -21,7 +21,8 @@ A free, open-source map of farms, salaše, bakeries, milk vending machines, mark
 |---|---|---|
 | OpenStreetMap (Geofabrik extract) | Farm shops, salaše, wineries, beekeepers, milk/egg vending machines, markets, bakeries, organic and cheese shops | Chains, supermarkets and generic butchers/greengrocers are left out |
 | EU organic certificates (TRACES) | Certified producers whose certificate lists food for people, with their products | The certificate PDF gives the product list and, for some control bodies, the farm address |
-| Producers' own websites | What they sell, how and when, and a few farms that no other source has | Read by hand, each fact with its link and date (`data/checks/`) |
+| Producers' own websites | What they sell, how and when, and shops that no other source has | Read by hand, each fact with its link and date (`data/checks/`) |
+| Register of the food inspectors (ŠVPS) | Farm shops and vending machines of companies and cooperatives, with the date of the last inspection | Only with an inspection in the last two years, each one looked at by hand; never the results of inspections |
 | GeoNames | Village and postcode coordinates for offline geocoding | Street addresses go to Nominatim (1 request/s, cached) |
 
 Every place gets its kraj, okres and obec from OSM boundary polygons, offline.
@@ -113,16 +114,15 @@ python3 scripts/read_websites.py fetch    # save the pages of the websites on th
 python3 scripts/read_websites.py short 1 8           # their short text for reading, part 1 of 8
 python3 scripts/read_websites.py accept < x.jsonl    # let a note through only if its quote and phone stand on the page
 python3 scripts/check_websites.py         # test every website on the map; dead and parked links are dropped
-python3 scripts/checks.py set < x.jsonl   # record decisions: sells / wholesale / closed / duplicate / not_local / chain / unclear
-python3 scripts/call_list.py              # who still needs a phone call (private: data/out/call_list.csv)
+python3 scripts/checks.py set < x.jsonl   # record decisions: sells / registered / wholesale / closed / duplicate / not_local / chain / unclear
 python3 scripts/build_seed.py             # rebuild the map with everything applied
 ```
 
-Any place on the map can be checked, OSM shops and markets too: `checks.py set` adds the row when the id is not in the file yet. The product words in `how` ("mlieko, syry, vajcia") also decide what the place is listed under in "Čo chcete kúpiť?". On the map, "sells" adds a "Predaj" line with the date it was verified and an "overené" mark in the list. `wholesale`, `closed`, `duplicate`, `not_local` and `chain` take the place off the map. A website, phone number or opening hours written here fill a gap; for a place that sells, and always for a website, they also replace what the map had. A `-` takes a wrong one away.
+Any place on the map can be checked, OSM shops and markets too: `checks.py set` adds the row when the id is not in the file yet. The product words in `how` ("mlieko, syry, vajcia") also decide what the place is listed under in "Čo chcete kúpiť?". On the map, "sells" adds a "Predaj" line with the date it was verified and an "overené" mark in the list; "registered" adds the line and the date of the last official inspection, without the mark. `wholesale`, `closed`, `duplicate`, `not_local` and `chain` take the place off the map. A website, phone number or opening hours written here fill a gap; for a place that sells, and always for a website, they also replace what the map had. A `-` takes a wrong one away. `lat`, `lon` and `address` move a pin that stands at the office instead of the farm; `precision` "village" says that only the village is known.
 
-**Places no other source has** stand in `data/checks/added_places.csv`, one row each with the link, the date and the exact position. A row is skipped as soon as the same place appears in OpenStreetMap or in the organic register.
+**Places no other source has** stand in `data/checks/added_places.csv`, one row each with the link, the date and the position (`precision` "street" or "village" when the exact spot is not known; the card says so). A row is skipped as soon as the same place appears in OpenStreetMap or in the organic register. To find the houses of new addresses in the map file, write them into a file as `[{"id", "address", "city", "at": [lat, lon] nearby}]` and run `uv run --no-project --with osmium==4.3.2 python scripts/osm_addresses.py new.json found.json`.
 
-**Websites.** `check_websites.py` drops a link only with proof: the domain does not exist, the page is gone, or somebody else has it now (a parked domain, a casino). When a website does not answer, it asks the [Internet Archive](https://web.archive.org/) when it was last alive and keeps the link, because some hosting companies refuse automatic visitors although people can open the page.
+**Websites.** `check_websites.py` drops a link only with proof: the domain does not exist, the page is gone, or somebody else has it now (a parked domain, a casino). When a website does not answer, it asks the [Internet Archive](https://web.archive.org/) when it was last alive and keeps the link, because some hosting companies refuse automatic visitors although people can open the page. A website that was fine last time gets a second look at the end of the run.
 
 **Old entries.** OSM places last edited by a person five or more years ago say so in their detail card. The date ignores bots and mass edits (`scripts/osm_meta.py`): in May 2026 a bot changed every http:// website to https://, which made the Bratislava shop of Farma Tuška (surveyed in 2015, closed since) look freshly checked. `osm_meta.py` also drops places deleted or retagged in OSM since the extract and lists open OSM notes that say a place closed; those notes are hints to check by hand, since many are about a neighbouring shop.
 
@@ -132,9 +132,10 @@ Any place on the map can be checked, OSM shops and markets too: `checks.py set` 
 python3 scripts/food_register.py companies   # about two hours the first time
 python3 scripts/food_register.py visits      # when an inspector was last there
 python3 scripts/food_register.py list        # data/out/food_register.csv (private, a list of hints)
+python3 scripts/food_register.py renew       # newer inspections of the places we show; part of refresh.py
 ```
 
-A registration alone does not prove that a place is open, so nothing gets on the map from it without a look by hand, and the results of inspections are never published here.
+A registration alone does not prove that a place is open. A shop or machine gets on the map only when an inspector was there in 2025 or later and somebody looked at it: does the company sell its own food, and does its website say the same? Ordinary butchers, big food companies and their outlets, delivery vans, fairs and Christmas carp stalls stay out. A place that is on the map already gets the status `registered` in `places_checks.csv` (with the register's number in `pid`), a new one a row `svps-<number>` in `added_places.csv`. The card links to the register's page about the company, which has no results of inspections; those are never published here. When the monthly refresh finds that the register dropped a place, or that nobody inspected it for two years, it prints a line starting with "!": look whether the place still exists.
 
 Google Maps is not a source here: its terms forbid automated lookups, and its content must not be copied into open (ODbL) data. A closure, move or duplicate needs another source (the business register, an OSM note or newer OSM entry, the seller's own website), named in the row's `source`.
 
@@ -164,7 +165,7 @@ python3 -m http.server 8823 --directory site
 python3 -m unittest discover tests
 ```
 
-They take a few seconds and need nothing installed; with [Node](https://nodejs.org/) they also run the page's own tests (`tests/*.test.mjs`: opening hours, shopping trip, weak signal, farmers' page).
+They take a few seconds and need nothing installed; with [Node](https://nodejs.org/) they also run the page's own tests (`tests/*.test.mjs`: opening hours, shopping trip, typed addresses, weak signal, farmers' page).
 
 | File | Checks |
 |---|---|
@@ -172,7 +173,7 @@ They take a few seconds and need nothing installed; with [Node](https://nodejs.o
 | `test_published_data.py` | the finished files in `site/data`: no private data, nothing outside Slovakia, badges only with a certificate |
 | `test_refresh.py`, `test_fetch_sources.py`, `test_osm_meta.py`, `test_osm_files.py`, `test_admin.py` | the refresh: when it stops, broken downloads, stale dates, reading the map file, which district a place lies in |
 | `test_traces_details.py` | organic certificates: every product is read, page headings are not |
-| `test_food_register.py` | the food inspectors' register: which companies are asked, what counts as a shop |
+| `test_food_register.py` | the food inspectors' register: which companies are asked, what counts as a shop, how the dates are renewed |
 | `test_read_websites.py` | notes from websites get through only with a quote that stands on the page |
 | `test_check_websites.py` | which websites count as dead, and which only do not answer us |
 | `test_checks.py` | what may be written into the hand checks |
@@ -184,7 +185,7 @@ If the site's address changes again, change it in `tests/test_address.py` first;
 
 ## Data rules
 
-- Published: OpenStreetMap places, and certified organic **companies** whose certificate lists food for people.
+- Published: OpenStreetMap places, certified organic **companies** whose certificate lists food for people, and shops and vending machines of **companies and cooperatives** from the food inspectors' register.
 - Not published: sole traders (GDPR, until they agree), certified farms that only grow crops or raise animals for processors, importers and traders, and producers whose certificate address is an office (a shared address, or a farm registered in Bratislava or Košice city).
 - Those go to private files for outreach and checking: `data/out/outreach_slovakia.csv` and `data/out/organic_review.csv`. They must never be committed or published.
 - The BIO badge is shown only for a valid EU organic certificate and links to the certificate PDF. The page drops the badge by itself on the day after the certificate's end date. Rebuild the data monthly so renewed certificates come back.

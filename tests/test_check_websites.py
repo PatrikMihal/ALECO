@@ -58,6 +58,10 @@ class NoAnswerTest(unittest.TestCase):
             self.assertEqual(res["ok"], 1)
             self.assertIn(words, res["reason"])
 
+    def test_a_server_that_picks_up_and_says_nothing_proves_nothing_either(self):
+        """The same hosting company, on another day: the line opens, but the encryption never starts."""
+        self.assertEqual(self.ask(900, reason="_ssl.c:1126: The handshake operation timed out")["ok"], 1)
+
     def test_a_server_that_is_not_there_is_dead(self):
         """Nobody picks up at all, and the Internet Archive has not seen the website lately either."""
         self.assertEqual(self.ask(900, reason="timed out")["ok"], 0)
@@ -72,6 +76,59 @@ class NoAnswerTest(unittest.TestCase):
     def test_a_domain_that_does_not_exist_is_dead(self):
         """The archive is not asked: the domain is gone for everybody."""
         self.assertEqual(self.ask(10, reason="[Errno 8] nodename nor servname provided, or not known")["ok"], 0)
+
+
+class MovedPageTest(unittest.TestCase):
+    """A page is gone, but the website it belonged to may be fine."""
+
+    def ask(self, home):
+        """The second look at a page that is gone, when curl gets this answer from the home page."""
+        gone = {"url": "https://obchod.example/miesto/kosice/", "ok": 0, "status": 404, "final_url": "", "title": "", "reason": "HTTP 404", "checked": "x"}
+        with mock.patch.object(check_websites, "curl_status", side_effect=lambda url: (home if url == "https://obchod.example/" else 404, url)):
+            return check_websites.recheck(gone)
+
+    def test_the_home_page_takes_over(self):
+        """The reason names the home page: build_seed.py puts it on the card."""
+        self.assertEqual((self.ask(200)["ok"], self.ask(200)["reason"]), (1, "page gone, home page works: use https://obchod.example/"))
+
+    def test_a_home_page_that_only_blocks_robots_works_too(self):
+        """In December 2026 potravinynieotraviny.sk told our check 403 and counted as a dead website; people could open it."""
+        for code in (401, 403, 429, 503):
+            self.assertEqual(self.ask(code)["reason"], "page gone, home page works: use https://obchod.example/", code)
+
+    def test_without_a_home_page_the_website_is_dead(self):
+        """Then there is nothing left to link to."""
+        for code in (0, 404, 410, 500):
+            self.assertEqual(self.ask(code)["ok"], 0, code)
+
+
+class SecondChanceTest(unittest.TestCase):
+    """A website that was fine last time does not die because of one bad moment here."""
+
+    def test_it_is_asked_once_more(self):
+        """In December 2026 the computer fell asleep in the middle of a run, and four living websites counted as dead."""
+        silent = {"url": "https://farma.example/", "ok": 0, "reason": "HTTP 404"}
+        for answer, fine, ok, asked in ((1, {"https://farma.example/"}, 1, 1), (0, {"https://farma.example/"}, 0, 1), (1, set(), 0, 0)):
+            with mock.patch.object(check_websites, "check", return_value={**silent, "ok": answer}) as check, \
+                    mock.patch.object(check_websites, "recheck", side_effect=lambda res: res):
+                self.assertEqual(check_websites.second_chance(silent, fine)["ok"], ok)
+                self.assertEqual(check.call_count, asked)
+
+    def test_a_living_website_is_left_alone(self):
+        """Nobody asks it twice."""
+        with mock.patch.object(check_websites, "check", side_effect=AssertionError):
+            self.assertEqual(check_websites.second_chance({"url": "https://farma.example/", "ok": 1}, {"https://farma.example/"})["ok"], 1)
+
+
+class RobotsTest(unittest.TestCase):
+    """Servers that treat automatic visitors differently from people."""
+
+    def test_a_bare_word_is_no_empty_website(self):
+        """In December 2026 a dairy's server sent people its website and our check the word "OK", so the card said that the website no
+        longer works. An empty page and an expired domain still count as dead."""
+        for body, ok in (("OK\n", 1), ("", 0), ("<html><body></body></html>", 0), ("Domain has expired", 0)):
+            with mock.patch.object(check_websites, "fetch", return_value=(200, "https://syraren.example/", body)):
+                self.assertEqual(check_websites.check("https://syraren.example/")["ok"], ok, body)
 
 
 class TakenOverTest(unittest.TestCase):

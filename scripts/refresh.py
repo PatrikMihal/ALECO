@@ -53,7 +53,7 @@ def stages(offline):
             [script("osm_meta", "--refresh", "--notes"), script("osm_addresses", package=OSMIUM)],
             build,
             [script("checks", "init")],  # rows for newly certified places
-            [script("check_websites")],
+            [script("check_websites"), script("food_register", "renew")],
             build,
             pages,
             tests]
@@ -128,11 +128,12 @@ def report(old, new):
 
 
 def step(command, root):
-    """Run one command; returns (worked, its output)."""
+    """Run one command; returns (worked, its output). Lines that start with "!" are for a person and are shown."""
     started = time.time()
     done = subprocess.run(command, cwd=root, capture_output=True, text=True)
     name = " ".join(c for c in command if c.startswith("scripts/") or c.startswith("--") and c not in ("--no-project", "--with")) or command[-1][:60]
-    print(f"{'ok    ' if done.returncode == 0 else 'FAILED'} {name} ({time.time() - started:.0f} s)", flush=True)
+    print("\n".join([f"{'ok    ' if done.returncode == 0 else 'FAILED'} {name} ({time.time() - started:.0f} s)",
+                     *(line for line in done.stdout.splitlines() if line.startswith("!"))]), flush=True)
     return done.returncode == 0, done.stdout + done.stderr
 
 

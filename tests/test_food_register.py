@@ -2,9 +2,13 @@
 
 Run: python3 -m unittest tests.test_food_register
 """
+import contextlib
+import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import food_register as fr  # noqa: E402
@@ -56,6 +60,39 @@ class WhatSells(unittest.TestCase):
                      "Predaj krmív", "Kávový automat", "Veľkoobchodný sklad", "Pohostinstvo a predajňa"):
             self.assertEqual(fr.sells(name), "", name)
 
+    def test_vans_fairs_and_e_shops_have_no_place_on_a_map(self):
+        for name in ("Pojazdná predajňa TN 554 DA", "Mobilná predajňa RK 767 YD", "Ambulantný predaj", "Ambulatný predaj pekárenských výrobkov", "Ambulaný predaj",
+                     "Internetový predaj", "internetový predaj", "stánok - jarmok", "Predajný stánok -TRHY", "Farmárske trhy - predajný stánok", "Predaj z auta PP337CT",
+                     "Príležitostný predajný stánok", "Predaj MÚ počas HA", "Predaj burčiaku Modranské vinobranie", "Stánok s burčiakom"):
+            self.assertEqual(fr.sells(name), "", name)
+
+    def test_a_machine_stays_a_machine_whatever_licence_it_has(self):
+        for name in ("Ambulantný predaj - mliečny automat", "Mobilný mliečny automat", "Mobilný automat na predaj surového kravského mlieka"):
+            self.assertEqual(fr.sells(name), "vending", name)
+
+
+class FitsTheMap(unittest.TestCase):
+    BUTCHER = "Spracovanie mäsových a hydinových mäsových výrobkov"
+
+    def test_shops_of_farms_dairies_and_wineries_fit(self):
+        for nace, company in (("Chov dojníc", "MVL AGRO, s.r.o."), ("Výroba mliečnych výrobkov", "SYREX, s. r. o."), ("Výroba hroznového vína", "TAJNA s. r. o.")):
+            self.assertTrue(fr.fits(nace, company, "Predajňa"), company)
+
+    def test_ordinary_butchers_stay_out_like_those_in_openstreetmap(self):
+        self.assertFalse(fr.fits(self.BUTCHER, "TAURIS, a.s.", "Predajňa mäsa"))
+        self.assertFalse(fr.fits("Spracovanie čaju a kávy", "Goriffee s. r. o.", "Predajný automat-balená pražená káva"))
+
+    def test_a_farm_or_a_dairy_that_entered_meat_as_its_main_trade_fits(self):
+        self.assertTrue(fr.fits(self.BUTCHER, "AGROFARMA Brvnište, s. r. o.", "Predajňa mäso údeniny"))
+        self.assertTrue(fr.fits(self.BUTCHER, "MILKY s.r.o.", "Predajný stánok"))
+        self.assertTrue(fr.fits("Maloobchod s pohonnými hmotami", "SLOVAL INVEST a.s.", "Predaj malého množstva vajec"))
+
+    def test_private_persons_are_never_listed(self):
+        for name in ("Roľnícke družstvo Vzor", "AGRO s. r. o.", "Farma, spol. s r.o.", "PD Vzor a.s.", "Vzor, s.r.o. - v konkurze", "PPD Vzor, družstvo"):
+            self.assertTrue(fr.is_company(name), name)
+        for name in ("Ján Vzor", "Ján Vzor - SHR", "Mgr. Jana Vzorová", "Ján Vzor VČELA", ""):
+            self.assertFalse(fr.is_company(name), name)
+
 
 class Companies(unittest.TestCase):
     def row(self, **change):
@@ -77,6 +114,56 @@ class Companies(unittest.TestCase):
         grain = "Pestovanie obilnín okrem ryže, strukovín a olejnatých semien"
         self.assertFalse(fr.worth_asking(self.row(name="AGRO s.r.o.", nace=grain)))
         self.assertTrue(fr.worth_asking(self.row(name="Roľnícke družstvo Horná Ves", nace=grain)))
+
+
+class Renewal(unittest.TestCase):
+    """Once a month: the newest inspections of the places we show."""
+
+    ADDED = """id,source,name,seen,source_url,note
+svps-93128547,svps,PD Lovčica,2026-03-01,https://svps.sk/prevadzky-za-subjekt/?ico=00210447,automat
+svps-404,svps,Zrušený automat,2023-02-02,https://svps.sk/prevadzky-za-subjekt/?ico=00210447,"kedysi, dávno"
+web-vzor,web,Farma Vzor,,https://farma.example/,
+"""
+    CHECKS = """id,name,status,source,seen,pid
+osm-n1,Mliekomat,registered,https://svps.sk/prevadzky-za-subjekt/?ico=00210447,2026-12-20,11
+osm-n2,Farma,sells,https://farma.example/,,
+"""
+
+    def renew(self, answer):
+        """Ask a made-up register; returns the two lists afterwards and what was said."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
+            root = Path(folder)
+            (root / "data/checks").mkdir(parents=True)
+            for name, text in (("added_places", self.ADDED), ("places_checks", self.CHECKS)):
+                (root / f"data/checks/{name}.csv").write_text(text, encoding="utf-8")
+            with mock.patch.object(fr, "ROOT", root), mock.patch.object(fr, "PAUSE", 0), mock.patch.object(fr, "get", answer):
+                fr.renew()
+            return [(root / f"data/checks/{name}.csv").read_text(encoding="utf-8") for name in ("added_places", "places_checks")], said.getvalue()
+
+    def test_newer_inspections_go_into_the_lists_and_nothing_else_changes(self):
+        """The older date of the two stays when the register has nothing newer."""
+        (added, checked), _ = self.renew(lambda page: COMPANY if "subjekt" in page else VISITS)
+        self.assertEqual(added, self.ADDED.replace("2026-03-01", "2026-12-15"))
+        self.assertEqual(checked, self.CHECKS)
+
+    def test_a_place_the_register_no_longer_has_is_named(self):
+        """Somebody has to look whether it closed; the map does not change by itself."""
+        _, said = self.renew(lambda page: COMPANY if "subjekt" in page else VISITS)
+        self.assertRegex(said, r"(?m)^! .*Zrušený automat")
+        self.assertNotIn("PD Lovčica", said)
+
+    def test_a_place_without_an_inspection_for_two_years_is_named(self):
+        """The machine may be long gone although nobody told the register."""
+        _, said = self.renew(lambda page: COMPANY.replace("93128547", "404") + COMPANY if "subjekt" in page else "<main></main>")
+        self.assertRegex(said, r"(?m)^! .*2023-02-02.*Zrušený automat")
+
+    def test_a_silent_register_changes_nothing(self):
+        """The refresh goes on with the dates we have."""
+        def silent(page):
+            raise SystemExit("the register does not answer")
+        (added, checked), said = self.renew(silent)
+        self.assertEqual((added, checked), (self.ADDED, self.CHECKS))
+        self.assertRegex(said, r"(?m)^! .*does not answer")
 
 
 if __name__ == "__main__":

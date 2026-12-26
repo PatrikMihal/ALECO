@@ -163,9 +163,11 @@ def row(p, up, with_district=False, updated=None):
     if p.get("hours"):
         lines.append(esc(hours(p["hours"])).replace("–", "–\u2060"))  # word joiner: "08:30–12:00" stays on one line
     edited = int(p.get("osm_edited", "9999")[:4])
+    if p.get("seen"):
+        lines.append(f"Posledná úradná kontrola {day(p['seen'])}.")
     if p.get("web_dead"):
         lines.append("Ich web už nefunguje, pred cestou si miesto overte.")
-    elif edited <= today.year - OLD and not p.get("checked"):  # a hand check is newer than the map's own date
+    elif edited <= today.year - OLD and not p.get("checked") and not p.get("seen"):  # a hand check or an inspector is newer than the map's own date
         lines.append(f"Pred cestou overte, údaje z roku {edited}.")
     if p.get("bio") and p.get("cert_expires", "9999") <= (today + datetime.timedelta(SOON)).isoformat():
         lines.append(f"Certifikát BIO platí do {day(p['cert_expires'])}.")
@@ -303,7 +305,7 @@ def page(path, title, text, body, versions, updated):
       <p><a href="{up}okres/">Všetky okresy a produkty</a></p>
       <p><a href="{up}pre-farmarov/">Predávate jedlo, ktoré sami vyrábate? Skontrolujte si údaje</a></p>
       <p><a href="{up}#sukromie">Súkromie a podmienky</a></p>
-      <p class="small">Údaje: <a href="https://www.openstreetmap.org/copyright">© prispievatelia OpenStreetMap</a> (ODbL) a register ekologických certifikátov EÚ. Môžu byť neúplné alebo neaktuálne, pred cestou si ich overte u predajcu. Aktualizované {day(updated)}.</p>
+      <p class="small">Údaje: <a href="https://www.openstreetmap.org/copyright">© prispievatelia OpenStreetMap</a> (ODbL), register ekologických certifikátov EÚ a register prevádzok Štátnej veterinárnej a potravinovej správy SR. Môžu byť neúplné alebo neaktuálne, pred cestou si ich overte u predajcu. Aktualizované {day(updated)}.</p>
     </footer>
   </div>
   <script data-goatcounter="https://aleco-sk.goatcounter.com/count" async src="{up}vendor/goatcounter/count.js"></script>

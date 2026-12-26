@@ -75,15 +75,15 @@ class PublishedDataTest(unittest.TestCase):
         self.none([p for p in self.places if p.get("website") and not re.fullmatch(r"(https?://)?[^\s/]+\.[^\s]{2,}", p["website"].split(";")[0].strip())], "broken link")
 
     def test_checked_places_say_how_they_sell(self):
-        """The green line on the card needs both the text and the date."""
-        self.none([p for p in self.places if bool(p.get("checked")) != bool(p.get("how"))], "text or date missing")
+        """The green line on the card needs both the text and a date: of our check or of the food inspectors' last visit."""
+        self.none([p for p in self.places if bool(p.get("checked") or p.get("seen")) != bool(p.get("how"))], "text or date missing")
         self.none([p for p in self.places if p.get("checked", "") > date.today().isoformat()], "checked in the future")
 
     def test_no_private_working_fields(self):
         """Company numbers, notes and other working fields stay out of the public files."""
         allowed = {"id", "name", "category", "label", "bio", "address", "postcode", "city", "hours", "phone", "website", "products", "premises",
                    "precision", "source", "osm_edited", "cert", "cert_expires", "obec", "okres", "kraj", "kraj_id", "checked", "how", "web_dead",
-                   "buy", "approx", "seen"}
+                   "buy", "approx", "seen", "register"}
         self.assertEqual({k for p in self.places for k in p} - allowed, set())
 
     def test_places_added_by_hand_are_complete(self):
@@ -98,6 +98,14 @@ class PublishedDataTest(unittest.TestCase):
             self.assertTrue(16.8 < float(r["lon"]) < 22.6 and 47.7 < float(r["lat"]) < 49.65, r["id"])
             self.assertTrue(r["checked"] and r["how"] if r["source"] == "web" else r["seen"], r["id"])
             self.assertTrue(not r["hours"] or checks.HOURS.fullmatch(r["hours"]), r["id"])
+
+    def test_the_food_register_is_named_with_the_day_of_the_visit(self):
+        """Its page about the company (without the results of inspections) and a visit in the last two years."""
+        for p in self.places:
+            if p["source"] == "svps" or p.get("seen") or p.get("register"):
+                self.assertRegex(p.get("register", ""), r"^https://svps\.sk/prevadzky-za-subjekt/\?ico=\d{8}$", p["id"])
+                self.assertGreater(p.get("seen", ""), "2025-01-01", p["id"])
+                self.assertTrue(p.get("how"), p["id"])
 
     def test_old_links_lead_to_places_on_the_map(self):
         """site/data/moved.json: numbers that are gone, and where the place is now."""

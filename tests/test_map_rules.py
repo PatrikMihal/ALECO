@@ -73,6 +73,9 @@ FARMFOODS = [osm("Farmfoods", shop="farm") for _ in range(6)]
 SHOP_CHAIN = [osm("Farmárske chuťovky", shop="farm") for _ in range(5)]
 LOCAL_BAKERY = [osm("Pekáreň Ružička", shop="bakery") for _ in range(7)]
 FOREIGN_BAKERY = osm("Lipóti Pékség", shop="bakery")
+MORE_CHAINS = [osm("Naglreiter", shop="bakery"), osm("Pekárstvo Křižák", shop="bakery"), osm("Bistro Křižákovi", shop="bakery"),
+               osm("Starý Otec", shop="bakery"), osm("Rohlík", shop="bakery", operator="HM Naglreiter s.r.o.")]
+NOT_A_CHAIN = [osm("Pekáreň Križan", shop="bakery"), osm("Pekáreň u starého otca", shop="bakery")]
 DOBROTA = osm("Dobrota", shop="bakery")
 OTHER_DOBROTA = osm("Pekáreň u Dobroty", shop="bakery")
 BIG_OPERATOR = osm("Chlebík", shop="bakery", operator="PENAM SLOVAKIA, a.s.")
@@ -110,6 +113,7 @@ NEW_WEBSITE = osm("Jahodová farma", shop="farm", opening_hours="Mo-Su 06:00-18:
 WRONG_WEBSITE = osm("Pivnica pod Vzorom", craft="winery", website="https://sudy.example", opening_hours="Mo-Su 08:00-18:00")
 OLD_ESHOP = osm("Salaš Vzorový", shop="cheese", website="https://mrtvy.example")
 MAPPED_SINCE = osm("Farma Medzitým Zmapovaná", lat=48.75, lon=19.75, shop="farm")
+INSPECTED = osm("", amenity="vending_machine", vending="milk")
 
 ORGANIC = []  # the made-up organic certificates
 
@@ -134,6 +138,7 @@ IMPORTER = certificate("Káva Dovoz s.r.o.", ["Kávové zrná", "Kakao"], street
 JOINT_STOCK = certificate("Veľká mliekareň, a.s.", ["Syr údený", "Tvaroh", "Maslo"], street="Lesná 14", kinds="processed_food")
 CITY_OFFICE = certificate("Farma so sídlom v meste s.r.o.", ["Jablká"], city="Bratislava", street="Obchodná 1")
 SHARED = [certificate(f"Sad {w} s.r.o.", ["Slivky"], city="Zvolen", street="Námestie 5") for w in ("Prvý", "Druhý")]
+FARM_ELSEWHERE = certificate("Statok za kopcom s.r.o.", ["Jablká"], city="Zvolen", street="Námestie 9")
 SAME_AS_SHOP = certificate("Eko sad, s.r.o.", ["Jablká", "Hrušky", "Slivky"], street="Lesná 15")
 WHOLESALE = certificate("Bio mlyn s.r.o.", ["Múka špaldová"], city="Horná", street="Lesná 16", kinds="processed_food")
 
@@ -170,16 +175,20 @@ def write_inputs(root):
         dict(id=SELLS, status="sells", how="Predajňa na farme: vajcia, zemiaky", checked="2026-12-01", website="https://overena.example",
              hours="Fr 14:00-18:00"),
         dict(id=MOVED, status="unclear", lat="48.9", lon="19.9", address="Nová 3"),
+        dict(id=FARM_ELSEWHERE, status="sells", how="Predaj na farme: jablká", checked="2026-12-26", lat="48.9", lon="19.7", address="Dedina 424",
+             precision="village"),
         dict(id=FURNITURE, status="not_local"),
         dict(id=WRONG_WEBSITE, status="unclear", website="-", hours="-"),
         dict(id=NEW_WEBSITE, status="sells", how="Samozber v sezóne: jahody", checked="2026-12-01", website="https://novy.example", hours="-"),
         dict(id=OLD_ESHOP, status="unclear", website="https://hlavny.example"),
+        dict(id=INSPECTED, status="registered", how="Mliečny automat družstva Vzor: čerstvé mlieko", seen="2026-11-03",
+             source="https://svps.sk/prevadzky-za-subjekt/?ico=2", checked="2026-12-26"),
         dict(id=WHOLESALE, status="wholesale")], checks.FIELDS)
     write_csv(root / "data/checks/added_places.csv", [
         dict(id="web-farma-u-nas", source="web", name="Farma U nás", category="farm", how="E-shop, odber po dohode: syry", address="52", obec="Dedina",
              lat="48.7", lon="19.65", precision="exact", website="https://unas.example", phone="+421 900 000 002", checked="2026-12-26", note="secret"),
         dict(id="svps-1", source="svps", name="Mliečny automat", category="vending", label="Mliečny automat", address="Hlavná 5", obec="Dedina",
-             lat="48.72", lon="19.65", precision="exact", seen="2026-12-15"),
+             lat="48.72", lon="19.65", precision="exact", seen="2026-12-15", source_url="https://svps.sk/prevadzky-za-subjekt/?ico=1"),
         dict(id="svps-2", source="svps", name="Farma medzitým zmapovaná", category="farm", lat="48.7504", lon="19.7503", precision="exact")],
         build_seed.ADDED_FIELDS)
     write_csv(root / "data/checks/websites.csv", [dict(url="https://mrtvy.example", ok="0", reason="domain does not exist")],
@@ -221,8 +230,9 @@ class MapRulesTest(unittest.TestCase):
         self.not_on_map(COOP, BIG_OPERATOR, *SHOP_CHAIN)
 
     def test_foreign_bakery_chains_stay_off(self):
-        """Hungarian Lipóti."""
-        self.not_on_map(FOREIGN_BAKERY)
+        """Hungarian Lipóti, Austrian Naglreiter, Czech Křižák, and the grocery chain Starý Otec, whatever the shop is mapped as."""
+        self.not_on_map(FOREIGN_BAKERY, *MORE_CHAINS)
+        self.on_map(*NOT_A_CHAIN)
 
     def test_local_chains_stay_on(self):
         """A local bakery with seven shops, and Farmfoods, the shops of ten Slovak farm companies."""
@@ -305,6 +315,13 @@ class MapRulesTest(unittest.TestCase):
         self.assertEqual((self.map[MOVED]["at"], self.map[MOVED]["address"]), ([19.9, 48.9], "Nová 3"))
         self.on_map(WHOLESALE_SHOP)
 
+    def test_a_farm_far_from_its_office(self):
+        """The pin goes to the farm, the town and postcode of the office go away, and the card says when only the village is known."""
+        farm = self.map[FARM_ELSEWHERE]
+        self.assertEqual((farm["at"], farm["address"], farm["city"], farm["obec"], farm.get("postcode"), farm["precision"]),
+                         ([19.7, 48.9], "Dedina 424", "Dedina", "Dedina", None, "village"))
+        self.assertEqual(self.map[MOVED]["precision"], "exact")
+
     def test_the_sellers_own_website_wins(self):
         """What a check found there replaces the old website; "-" takes away opening hours that no longer hold."""
         place = self.map[NEW_WEBSITE]
@@ -342,14 +359,27 @@ class MapRulesTest(unittest.TestCase):
         web, machine = self.map["web-farma-u-nas"], self.map["svps-1"]
         self.assertEqual((web["source"], web["buy"], web["checked"], web["okres"]), ("web", ["syr"], "2026-12-26", "Zvolen"))
         self.assertEqual((machine["source"], machine["buy"], machine["seen"], "checked" in machine), ("svps", ["mlieko"], "2026-12-15", False))
+        self.assertEqual((machine["register"], "register" in web), ("https://svps.sk/prevadzky-za-subjekt/?ico=1", False))
         self.assertNotIn("note", web)
         self.on_map(MAPPED_SINCE)
         self.not_on_map("svps-2")
+
+    def test_the_food_register_confirms_an_old_entry(self):
+        """The card can then say when an inspector was there, which is not the same as our own look at their website."""
+        machine = self.map[INSPECTED]
+        self.assertEqual((machine["seen"], machine["register"]), ("2026-11-03", "https://svps.sk/prevadzky-za-subjekt/?ico=2"))
+        self.assertEqual((machine["source"], machine["how"], "checked" in machine), ("osm", "Mliečny automat družstva Vzor: čerstvé mlieko", False))
 
     def test_dead_websites_are_dropped_and_marked(self):
         """The card can then warn that the place may have closed."""
         self.assertNotIn("website", self.map[DEAD_WEB])
         self.assertTrue(self.map[DEAD_WEB]["web_dead"])
+
+    def test_fillings_of_cakes_do_not_count(self):
+        """A cottage cheese strudel does not make a bakery a place for milk; what the bakery says it sells besides does."""
+        bakery = {"category": "bakery", "name": "Pekáreň", "products": "Tvarohový závin, Slivkový koláč, Cibuľový chlieb"}
+        self.assertEqual(build_seed.buy_groups(bakery), ["pecivo"])
+        self.assertEqual(build_seed.buy_groups({**bakery, "how": "Pekáreň s predajom: chlieb; v sezóne marhule"}), ["ovocie", "pecivo"])
 
     def test_what_you_can_buy(self):
         """From the type of place, the certificate and the note of the check; unknown stays empty."""

@@ -177,11 +177,12 @@ def metres(a, b):
 #    a.s. Prievidza (shops named just "Dobrota"), MINIT SLOVAKIA (until 2015 Fornetti Slovakia, so old "Fornetti" pins
 #    too). Šarišské pekárne a cukrárne has 200-249 but belongs to the AGROFERT group like PENAM (AGROFERT brochure 2019)
 #  - foreign bakeries: Střelná (its shops give pekarstvi-strelna.cz), Crocus (crocus.cz, Brno), Lipóti and Pek-Snack
-#    (Hungary), Anker (Austria)
+#    (Hungary), Anker and Naglreiter (Austria), Křižák (Czechia, krizakovi.cz)
+#  - Starý Otec: calls itself a chain of groceries, 19 shops in Bratislava (staryotec.sk, read 2026-12)
 # Matched on the normalised name, operator or brand. Local bakery chains of any number of shops stay, and so does
 # Farmfoods: ten Slovak farm companies' own shops.
 CHAIN_ANY = re.compile(r"\b(coop|jednota|moj obchod|penam|sarisske pekarne|i ?d ?c holding|milk ?agro|topolcianske pekarne)\b")
-CHAIN_BAKERY = re.compile(r"\b(strelna|crocus|lipoti|fornetti|pek snack|anker|minit|topec)\b|^dobrota$")
+CHAIN_BAKERY = re.compile(r"\b(strelna|crocus|lipoti|fornetti|pek snack|anker|minit|topec|naglreiter|krizakovi|pekarstv[oi] krizak|stary otec)\b|^dobrota$")
 LOCAL_CHAIN = re.compile(r"\bfarmfoods\b")
 
 
@@ -608,6 +609,8 @@ def added_features(feats, stats):
             stats["checks"]["added by hand: mapped elsewhere since"] += 1
             continue
         keep = {k: r[k] for k in ADDED_FIELDS if k not in ("lat", "lon", "obec", "source_url", "note")}
+        if r["source"] == "svps":
+            keep["register"] = r["source_url"]  # the register's page about the company; the card links to it
         out.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": at},
                     "properties": {**keep, "bio": False, "products": ""}})
         stats["checks"][f"added by hand: {r['source']}"] += 1
@@ -634,17 +637,23 @@ def apply_checks(feats, stats, admin=None):
         if c and c["status"] == "sells":
             p["checked"], p["how"] = c["checked"], c["how"]
             stats["checks"]["verified: sells directly"] += 1
+        if c and c["status"] == "registered":
+            p["how"], p["seen"], p["register"] = c["how"], c["seen"], c["source"]
+            stats["checks"]["seen by food inspectors"] += 1
         if c and c.get("lat") and c.get("lon"):
             # the pin was in the wrong place: move it to where the seller or a newer OSM entry says it is
             f["geometry"]["coordinates"] = [round(float(c["lon"]), 6), round(float(c["lat"]), 6)]
-            p["precision"] = "exact"
+            p["precision"] = c.get("precision") or "exact"
             if c.get("address"):
                 p["address"] = c["address"]
             if admin:
                 a = admin.lookup(*f["geometry"]["coordinates"])
+                if p.get("addr_city") and a["obec"] != p.get("obec"):  # the farm is not where its office is
+                    p["addr_city"] = a["obec"]
+                    p.pop("postcode", None)
                 p.update(obec=a["obec"], okres=a["okres"], kraj=a["kraj"], kraj_id=a["kraj_id"])
             stats["checks"]["pin moved"] += 1
-        if c and c["status"] in ("sells", "unclear", ""):
+        if c and c["status"] in ("sells", "registered", "unclear", ""):
             for k in ("website", "phone", "hours"):
                 if c.get(k) == "-":
                     p.pop(k, None)  # what OpenStreetMap says is wrong or no longer holds
@@ -773,7 +782,8 @@ NOT_DAIRY = re.compile(r"\b(?:kokos|mandlov|sojov|ovsen|ryzov|kakaov|konopn|aras
 
 def buy_groups(p):
     """The product groups a shopper can expect at a place."""
-    text = NOT_DAIRY.sub(" ", fold(" ".join([p.get("label", ""), p.get("products", ""), p.get("how", "")])))
+    baked = p["category"] == "bakery"  # its product list names cakes: "tvarohový závin" is not a place for milk
+    text = NOT_DAIRY.sub(" ", fold(" ".join([p.get("label", ""), "" if baked else p.get("products", ""), p.get("how", "")])))
     name = fold(p.get("name", ""))
     kind = "" if p.get("label") == SERVES_MEALS else p["category"]
     return [k for k, (_, _, cats) in BUY.items()
@@ -883,13 +893,14 @@ def main():
     meta = {"generated": TODAY, "count": len(feats), "bio": sum(1 for f in feats if f["properties"]["bio"]),
             "attribution": ["© prispievatelia OpenStreetMap (ODbL)",
                             "EÚ register ekologických certifikátov TRACES, Európska komisia",
+                            "Register prevádzok Štátnej veterinárnej a potravinovej správy SR (svps.sk)",
                             "GeoNames (CC BY 4.0)"]}
     (ROOT / "site/data/places.geojson").write_text(json.dumps(
         {"type": "FeatureCollection", "metadata": meta, "features": feats}, ensure_ascii=False, separators=(",", ":")))
     with open(ROOT / "site/data/places.csv", "w", newline="", encoding="utf-8") as fh:
         cols = ["id", "name", "category", "label", "bio", "obec", "okres", "kraj", "address", "postcode", "city", "lat", "lon",
                 "products",
-                "buy", "hours", "phone", "website", "cert", "cert_expires", "precision", "source"]
+                "buy", "hours", "phone", "website", "cert", "cert_expires", "seen", "precision", "source"]
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         for f in feats:

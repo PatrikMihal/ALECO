@@ -70,6 +70,35 @@ class PageParts(unittest.TestCase):
             broken |= {f"{page.relative_to(SITE)}: {f}" for f in links if not (page.parent / f / ("index.html" if f.endswith("/") else "")).exists()}
         self.assertEqual(sorted(broken), [])
 
+    def test_every_source_is_named_where_people_ask_about_it(self):
+        """The windows about the data and about privacy (both languages) and the page for farmers name all four sources."""
+        farmers = (SITE / "pre-farmarov/index.html").read_text(encoding="utf-8")
+        slovak = {name: re.search(rf'data-t(?:-html)?="{name}">(.*?)</p>', HTML, flags=re.S).group(1) for name in ("about1", "aboutRegister", "priv1")}
+        english = {name: re.search(rf'\n        {name}: (["`])(.*?)\1,\n', APP, flags=re.S).group(2) for name in ("about1", "aboutRegister", "priv1")}
+        asked = re.search(r"Odkiaľ máte moje údaje\?</h3>\s*<p>(.*?)</p>", farmers, flags=re.S).group(1)
+        for text in (slovak["about1"] + slovak["aboutRegister"], slovak["priv1"], asked):
+            for source in ("OpenStreetMap", "Štátnej veterinárnej a potravinovej správy", "web"):
+                self.assertIn(source, text)
+        for text in (english["about1"] + english["aboutRegister"], english["priv1"]):
+            for source in ("OpenStreetMap", "State Veterinary and Food Administration", "website"):
+                self.assertIn(source, text)
+
+    def test_every_line_that_credits_the_sources_names_them_all(self):
+        """The small print of the map (both languages), of the farmers' page and of a district page, and the licences."""
+        slovak = [re.search(rf'data-t-html="{name}">(.*?)</(?:span|p)>', HTML, flags=re.S).group(1) for name in ("footSmall", "priv5")]
+        slovak += [re.search(r'<p class="small">(Údaje: .*?)</p>', (SITE / page / "index.html").read_text(encoding="utf-8"), flags=re.S).group(1)
+                   for page in ("pre-farmarov", "okres/bratislava", "produkt/syry")]
+        english = [re.search(rf'\n        {name}: `(.*?)`,\n', APP, flags=re.S).group(1) for name in ("footSmall", "priv5")]
+        for texts, sources in ((slovak, ("OpenStreetMap", "ekologických certifikátov", "Štátnej veterinárnej a potravinovej správy")),
+                               (english, ("OpenStreetMap", "register of organic certificates", "State Veterinary and Food Administration"))):
+            for text in texts:
+                for source in sources:
+                    self.assertIn(source, text)
+
+    def test_the_card_claims_no_more_than_was_read(self):
+        """Some checks were read on a town's, a marketplace's or a news page, so the date does not say "on their website"."""
+        self.assertEqual(re.findall(r"checkedOn: \(date\) => `([^`]+)`", APP), ["Overené ${date} na webe", "Checked ${date} on the web"])
+
     def test_the_preview_picture_uses_the_colours_of_the_map(self):
         """scripts/og_image.py reads them from style.css; every kind of place on the map has one."""
         colour, group = og_image.colours()

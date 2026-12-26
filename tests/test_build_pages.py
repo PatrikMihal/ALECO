@@ -122,6 +122,13 @@ class RowTest(unittest.TestCase):
         """We have read the seller's website since, so there is no warning; the same as on the card."""
         self.assertNotIn("overte", bp.row(place(5, osm_edited="2017-05-01", checked="2026-12-01", how="Predajňa na farme"), "../../"))
 
+    def test_an_official_visit_is_newer_than_an_old_entry(self):
+        """A vending machine mapped in 2012 that an inspector visited this year; the same as on the card."""
+        row = bp.row(place(5, "vending", osm_edited="2012-05-01", seen="2026-12-15", how="Mliečny automat družstva Vzor"), "../../").replace("\u00a0", " ")
+        self.assertIn("Posledná úradná kontrola 15. 12. 2026", row)
+        self.assertNotIn("overte", row)
+        self.assertNotIn("overené", row)
+
     def test_a_certificate_that_ends_soon_shows_its_last_day(self):
         """The card hides the badge on that day, but these pages stay as they are until the next refresh."""
         row = lambda expires: bp.row(place(5, bio=True, cert="SK-BIO-1", source="traces", cert_expires=expires), "../../", updated="2026-12-26").replace("\u00a0", " ")

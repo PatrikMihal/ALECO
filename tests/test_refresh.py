@@ -78,6 +78,15 @@ class OrderTest(unittest.TestCase):
             self.assertLess(at["build_seed"][-1], at["build_pages"][0])
             self.assertLess(at["build_pages"][0], at["discover"][0])
 
+    def test_the_food_register_is_asked_before_the_last_build(self):
+        """Its new dates have to reach the map; without the internet nobody is asked."""
+        names = [[" ".join(command) for command in stage] for stage in refresh.stages(offline=False)]
+        asked = [i for i, stage in enumerate(names) if any("food_register.py renew" in command for command in stage)]
+        built = [i for i, stage in enumerate(names) if any("build_seed" in command for command in stage)]
+        self.assertEqual(len(asked), 1)
+        self.assertLess(asked[0], built[-1])
+        self.assertFalse(any("food_register" in " ".join(command) for stage in refresh.stages(offline=True) for command in stage))
+
 
 class MovedTest(unittest.TestCase):
     """Links that people have shared or printed keep working when a mapper redraws a place and it gets a new number."""
@@ -126,6 +135,13 @@ class RunTest(unittest.TestCase):
         done, shown, _ = self.run_steps([[self.MAKE.format(n=201)]])
         self.assertTrue(done)
         self.assertEqual(len(shown), 201)
+
+    def test_what_a_person_should_look_at_is_shown(self):
+        """A step marks such a line with an exclamation mark; everything else it says stays out of the way."""
+        quiet = "pass; " * 12  # the message about a step starts with its first sixty characters
+        _, _, said = self.run_steps([[quiet + "print('! the register no longer has: Automat Vzor'); print('321 asked')"]])
+        self.assertIn("! the register no longer has: Automat Vzor", said)
+        self.assertNotIn("321 asked", said)
 
     def test_odd_data_is_put_aside(self):
         """The old 200 places stay on the map."""

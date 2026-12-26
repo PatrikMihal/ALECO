@@ -101,6 +101,18 @@ class OsmTest(unittest.TestCase):
         self.assertTrue(0 < house[-1] < 40, house)
         self.assertEqual(out["settlements"], ["vzorova"])
 
+    def test_houses_for_a_list_of_addresses(self):
+        """New places from another source, before they are on the map: the same search for the addresses in a file of our own."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(folder)
+            (root / "map.osm").write_text(OSM, encoding="utf-8")
+            (root / "new.json").write_text(json.dumps([{"id": "svps-1", "address": "Lesná 99", "city": "Vzorová", "at": [48.15, 18.15]}]), encoding="utf-8")
+            script = __import__("osm_addresses")
+            with mock.patch.multiple(script, ROOT=root, PBF=root / "map.osm"):
+                script.main(root / "new.json", root / "found.json")
+            out = json.loads((root / "found.json").read_text(encoding="utf-8"))
+        self.assertEqual([h[:2] for h in out["want"]["svps-1"]["c"]], [[48.152, 18.152]])
+
 
 if __name__ == "__main__":
     unittest.main()

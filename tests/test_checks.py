@@ -52,11 +52,28 @@ class SetTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.record(hours=bad)
 
+    def test_a_moved_pin_needs_a_point_in_slovakia_and_an_address(self):
+        """Half a move would leave the office's address at the farm's point; swapped numbers would land in the sea."""
+        self.assertEqual(self.record(lat="49.03", lon="18.49", address="Dedina 69", precision="village")["precision"], "village")
+        for wrong in ({"lat": "49.03"}, {"lat": "49.03", "lon": "18.49"}, {"lat": "18.49", "lon": "49.03", "address": "Dedina 69"},
+                      {"lat": "49.03", "lon": "18.49", "address": "Dedina 69", "precision": "asi"}):
+            with self.assertRaises(SystemExit):
+                self.record(**{"lat": "", "lon": "", "address": "", "precision": "", **wrong})
+
     def test_unknown_places_and_decisions_are_refused(self):
         """A typing error must not end up in the file."""
         for wrong in ({"id": "osm-n2"}, {"status": "ok"}):
             with self.assertRaises(SystemExit):
                 self.record(**wrong)
+
+    def test_the_food_register_needs_its_page_and_the_day_of_the_visit(self):
+        """Without them the card would have nothing to show."""
+        good = {"status": "registered", "how": "Mliečny automat družstva Vzor", "seen": "2026-12-15", "pid": "93128547",
+                "source": "https://svps.sk/prevadzky-za-subjekt/?ico=00210447"}
+        self.assertEqual((self.record(**good)["seen"], self.record(**good)["pid"]), ("2026-12-15", "93128547"))
+        for wrong in ({"seen": ""}, {"seen": "15. 12. 2026"}, {"source": "https://farma.example/"}, {"how": ""}, {"pid": ""}, {"pid": "svps-93128547"}):
+            with self.assertRaises(SystemExit):
+                self.record(**{**good, **wrong})
 
 
 if __name__ == "__main__":
