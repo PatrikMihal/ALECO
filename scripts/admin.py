@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CELL = 0.1  # grid cell size in degrees for the bbox index
+BAND = 0.01  # height in degrees of the strips a border is cut into
 
 CITY_OKRES = re.compile(r"^(Bratislava|Košice) [IV]+$")  # the city districts, not "Košice-okolie"
 KRAJ_SLUG = {"Bratislavský": "ba", "Trnavský": "tt", "Trenčiansky": "tn", "Nitriansky": "nr", "Žilinský": "za",
@@ -21,16 +22,29 @@ def fold(s):
     return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
 
 
-def _inside(x, y, ring):
-    c = False
-    j = len(ring) - 1
-    for i in range(len(ring)):
-        xi, yi = ring[i]
-        xj, yj = ring[j]
+def _strips(rings):
+    """The edges of a border sorted into strips of latitude, so that a lookup only tests the few edges beside the point."""
+    out = {}
+    for ring in rings:
+        for (xi, yi), (xj, yj) in zip(ring, ring[-1:] + ring[:-1]):
+            for band in range(int(min(yi, yj) // BAND), int(max(yi, yj) // BAND) + 1):
+                out.setdefault(band, []).append((xi, yi, xj, yj))
+    return out
+
+
+def _inside(area, x, y):
+    """Is the point in the area? It is when a line from it to the east crosses the border an odd number of times; a hole adds
+    a second crossing."""
+    x0, y0, x1, y1 = area["bbox"]
+    if not (x0 <= x <= x1 and y0 <= y <= y1):
+        return False
+    if "strips" not in area:
+        area["strips"] = _strips(area["rings"])
+    odd = False
+    for xi, yi, xj, yj in area["strips"].get(int(y // BAND), ()):
         if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-            c = not c
-        j = i
-    return c
+            odd = not odd
+    return odd
 
 
 class Admin:
@@ -54,18 +68,14 @@ class Admin:
     def area_at(self, lvl, x, y):
         items = self.levels.get(lvl, [])
         for i in self.index.get(lvl, {}).get((int(x // CELL), int(y // CELL)), []):
-            a = items[i]
-            x0, y0, x1, y1 = a["bbox"]
-            if not (x0 <= x <= x1 and y0 <= y <= y1):
-                continue
-            if sum(_inside(x, y, r) for r in a["rings"]) % 2 == 1:
-                return a
+            if _inside(items[i], x, y):
+                return items[i]
         return None
 
     @staticmethod
     def contains(area, x, y):
-        x0, y0, x1, y1 = area["bbox"]
-        return x0 <= x <= x1 and y0 <= y <= y1 and sum(_inside(x, y, r) for r in area["rings"]) % 2 == 1
+        """Does the area contain the point?"""
+        return _inside(area, x, y)
 
     def lookup(self, x, y):
         key = (round(x, 5), round(y, 5))

@@ -1,0 +1,119 @@
+"""Checks scripts/refresh.py: a normal month goes through, a broken download never replaces the data on the map.
+
+Run: python3 -m unittest discover tests
+"""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import refresh  # noqa: E402
+
+
+def places(n=200, bio=40, phones=100, verified=3, district="Zvolen"):
+    """A made-up map: n places, the first ones with a badge, a phone or a check."""
+    return [{"id": f"osm-n{i}", "name": f"Farma {i}", "category": "farm", "okres": district if i % 2 else "Nitra", "bio": i < bio,
+             **({"phone": "+421 900 000 000"} if i < phones else {}), **({"checked": "2026-12-01"} if i < verified else {})} for i in range(n)]
+
+
+def write(root, items):
+    """Put a made-up map where the site keeps its data."""
+    (root / "site/data").mkdir(parents=True, exist_ok=True)
+    (root / "site/data/places.geojson").write_text(json.dumps({"features": [{"properties": p} for p in items]}))
+
+
+def read(root):
+    """The ids the site would show."""
+    return [f["properties"]["id"] for f in json.loads((root / "site/data/places.geojson").read_text())["features"]]
+
+
+class StopTest(unittest.TestCase):
+    """When the new data looks wrong."""
+
+    def test_a_normal_month_goes_through(self):
+        """Three places gone, five new, one new badge."""
+        old = places()
+        new = [p for p in places(205, bio=41) if p["id"] not in ("osm-n150", "osm-n151", "osm-n152")]
+        self.assertEqual(refresh.problems(old, new), [])
+
+    def test_many_missing_places_stop_it(self):
+        """One in ten places gone means a broken download, not a bad month."""
+        self.assertIn("180 places instead of 200", " ".join(refresh.problems(places(), places(180))))
+
+    def test_many_new_places_stop_it_too(self):
+        """A rule that stopped working lets everything in."""
+        self.assertIn("230 places instead of 200", " ".join(refresh.problems(places(), places(230))))
+
+    def test_missing_badges_stop_it(self):
+        """The certificate list came back half empty."""
+        self.assertIn("20 organic badges instead of 40", " ".join(refresh.problems(places(), places(bio=20))))
+
+    def test_missing_phone_numbers_stop_it(self):
+        """The places are there but their details are not."""
+        self.assertIn("phone", " ".join(refresh.problems(places(), places(phones=50))))
+
+    def test_a_verified_place_must_not_vanish_silently(self):
+        """Its name is given, so that someone looks."""
+        self.assertIn("Farma 1", " ".join(refresh.problems(places(), [p for p in places() if p["id"] != "osm-n1"])))
+
+    def test_an_emptied_district_stops_it(self):
+        """The total barely moves, but a whole district is gone."""
+        old = places(400) + [dict(p, id=f"x{p['id']}", okres="Snina", bio=False) for p in places(10, bio=0, phones=0, verified=0)]
+        self.assertIn("Snina", " ".join(refresh.problems(old, old[:402])))
+
+
+class RunTest(unittest.TestCase):
+    """What happens to the public files."""
+
+    def run_steps(self, stages, **options):
+        """Run made-up steps in a temporary project; returns whether it finished, the ids shown afterwards and the messages."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
+            root = Path(folder)
+            write(root, places())
+            stages = [[[sys.executable, "-c", code] for code in stage] for stage in stages]
+            return refresh.run(stages, root, **options), read(root), said.getvalue()
+
+    MAKE = "import json,pathlib; pathlib.Path('site/data/places.geojson').write_text(json.dumps({{'features': [{{'properties': {{'id': f'osm-n{{i}}', " \
+           "'name': f'Farma {{i}}', 'category': 'farm', 'okres': 'Zvolen' if i % 2 else 'Nitra', 'bio': i < 40, 'phone': '1' if i < 100 else '', " \
+           "'checked': 'x' if i < 3 else ''}}}} for i in range({n})]}}))"
+
+    def test_good_data_replaces_the_old(self):
+        """201 places instead of 200."""
+        done, shown, _ = self.run_steps([[self.MAKE.format(n=201)]])
+        self.assertTrue(done)
+        self.assertEqual(len(shown), 201)
+
+    def test_odd_data_is_put_aside(self):
+        """The old 200 places stay on the map."""
+        done, shown, said = self.run_steps([[self.MAKE.format(n=120)]])
+        self.assertFalse(done)
+        self.assertEqual(len(shown), 200)
+        self.assertIn("120 places instead of 200", said)
+
+    def test_odd_data_can_be_accepted_after_a_look(self):
+        """For the months when a rule changed on purpose."""
+        done, shown, _ = self.run_steps([[self.MAKE.format(n=120)]], accept=True)
+        self.assertTrue(done)
+        self.assertEqual(len(shown), 120)
+
+    def test_a_failed_step_puts_the_old_data_back(self):
+        """The first step wrote new data, the second one broke, the third must not run."""
+        done, shown, said = self.run_steps([[self.MAKE.format(n=199)], ["import sys; print('no connection'); sys.exit(3)"],
+                                            ["open('ran-anyway', 'w')"]])
+        self.assertFalse(done)
+        self.assertEqual(len(shown), 200)
+        self.assertIn("no connection", said)
+
+    def test_a_failed_test_run_also_says_what_is_odd(self):
+        """The last step is the tests; their output alone does not tell which places are missing."""
+        done, _, said = self.run_steps([[self.MAKE.format(n=120)], ["import sys; print('FAILED (failures=1)'); sys.exit(1)"]])
+        self.assertFalse(done)
+        self.assertIn("120 places instead of 200", said)
+
+
+if __name__ == "__main__":
+    unittest.main()

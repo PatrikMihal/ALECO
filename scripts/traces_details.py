@@ -6,9 +6,10 @@ The TRACES list API gives only product *categories*. The certificate PDF (public
 Both are optional, so many certificates have neither.
 
 Input : data/out/inventory.csv (consumer-relevant organic operators), data/out/organic_operators.csv
-Output: data/raw/traces_pdf/<certificate>.pdf (cache), data/out/organic_details.json
-Run   : python3 scripts/traces_details.py --download-only          (at most 1 PDF per second, cached)
-        uv run --no-project --with pypdf python scripts/traces_details.py --parse-only
+Output: <cache folder>/traces_pdf/<certificate>.pdf (see scripts/paths.py), data/out/organic_details.json
+Run   : python3 scripts/traces_details.py --download-only          (at most 1 PDF per second, only new certificates)
+        uv run --no-project --with pypdf==7.4.0 python scripts/traces_details.py --parse-only          (only new ones; add
+        --again to read all of them, after a change of the parsing rules here)
 """
 import csv
 import json
@@ -18,8 +19,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PDF_DIR = ROOT / "data/raw/traces_pdf"
+sys.path.insert(0, str(Path(__file__).parent))
+from paths import CACHE, ROOT  # noqa: E402
+
+PDF_DIR = CACHE / "traces_pdf"
 PDF_URL = "https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/{}.pdf"
 HDR = {"User-Agent": "open-local-food-map/0.1 (non-commercial open-data project)"}
 
@@ -29,6 +32,10 @@ METHOD = r"(Organic|In-conversion|Conversion|Non-organic|In conversion)"
 TAG = re.compile(r"\((?:[^()]*?/\s*)?(potraviny|foodstuffs|živočíšna výroba|livestock production|rastlinná výroba|"
                  r"plant production|krmivá|feed|víno|wine|osivo|seeds?|ostatné|other)[^()]*\)", re.I)
 NOTE = re.compile(r"\((?:Obmedzenie|Restriction)[^()]*\)", re.I)
+# a table that goes on over several pages repeats the top of the page and its own column titles on each of them
+PAGE_TOP = re.compile(r"Certificate pursuant to Article 35\(1\).*?Part II: Specific optional elements(?:\s+ISSUED)?", re.S)
+COLUMNS = re.compile(r"II\.1 Directory of products\s+Name of the product.*?Regulation \(EU\) 2018/848\s|"
+                     r"II\.4 List of premises.*?Description of the activity or activities as referred to in point\s+5 of part I\s", re.S)
 
 
 def download(refs):
@@ -54,18 +61,19 @@ def download(refs):
 
 
 def section(text, start, end):
+    """One table of the certificate, without the headings that every page repeats."""
     a = text.find(start)
     if a < 0:
         return ""
     b = text.find(end, a)
-    return text[a:b if b > 0 else None]
+    return COLUMNS.sub(" ", PAGE_TOP.sub(" ", text[a:b if b > 0 else None]))
 
 
 def clean_product(s):
     tags = [m.group(1).lower() for m in TAG.finditer(s)]
     s = NOTE.sub(" ", TAG.sub(" ", s))
     s = re.sub(r"\b\d{4}(\s?\d{2}){0,3}\b", " ", s)  # CN codes
-    s = re.sub(r"^\s*(BIO|EKO|ECO)\b[\s:-]*", "", s.strip(), flags=re.I)
+    s = re.sub(r"^\s*(S_)?(BIO|EKO|ECO)\b[\s:-]*", "", s.strip(), flags=re.I)
     s = " ".join(s.split()).strip(" ,;.-–")
     # long branded descriptions: keep the first sentence
     first = re.split(r"(?<=[a-zá-ž]{3})\.\s", s)[0]
@@ -78,10 +86,7 @@ def parse_products(text):
     sec = section(text, "II.1 Directory of products", "II.2 Quantity")
     if not sec:
         return []
-    sec = re.sub(r"^.*?Regulation \(EU\) 2018/848\s*", "", sec, count=1, flags=re.S)  # drop the column header
     sec = sec.replace("II.1 Directory of products", " ")
-    # skip page furniture that can land inside the section
-    sec = re.sub(r"Certificate pursuant to Article 35\(1\).*?Part II: Specific optional elements", " ", sec, flags=re.S)
     parts = re.split(rf"\s{METHOD}\s*(?:\n|$)", sec)
     out = []
     for chunk in parts[::2]:  # odd items are the captured method words
@@ -97,6 +102,7 @@ def parse_products(text):
 ACT_RE = "|".join(re.escape(a).replace(r"\ ", r"\s+") for a in ACTIVITIES)
 PREMISE = re.compile(rf"(?P<label>.*?)\s-\s*(?P<street>[^,]*?),?\s*(?P<pc>\d{{3}}\s?\d{{2}})\s+(?P<city>.+?)\s+"
                      rf"(?P<act>{ACT_RE})\b")
+ROW_BEFORE = re.compile(rf"^.*\b\d{{3}}\s?\d{{2}}\b.*\b(?:{ACT_RE})\b")  # a row without "name - " in front runs into the next one
 DESCR = re.compile(r"^(výroba|spracovanie|príprava|distribúcia\s*/\s*umiestnenie na trh|skladovanie|dovoz|vývoz|"
                    r"production|preparation|storing|import|export|\s|,)+", re.I)
 
@@ -105,12 +111,11 @@ def parse_premises(text):
     sec = section(text, "II.4 List of premises", "II.5 Information")
     if not sec:
         return []
-    sec = re.sub(r"^.*?Description of the activity or activities as referred to in point\s+5 of part I", "", sec,
-                 count=1, flags=re.S)
     sec = " ".join(sec.split())
     out = []
     for m in PREMISE.finditer(sec):
-        label = DESCR.sub("", m.group("label")).strip(" -,")
+        label = ROW_BEFORE.sub("", m.group("label"))
+        label = DESCR.sub("", label).strip(" -,")
         out.append({"label": label, "street": m.group("street").strip(" -,"),
                     "postal": re.sub(r"\s", "", m.group("pc")), "city": m.group("city").strip(),
                     "activity": " ".join(m.group("act").split())})
@@ -126,7 +131,23 @@ def parse(path):
     return {"products": parse_products(text), "premises": parse_premises(text)}
 
 
+def collect(refs, known, available, read):
+    """What each certificate says: from last time where we have it, else read now. A PDF never changes, a new version of a
+    certificate gets a new number."""
+    return {ref: known[ref] if ref in known and "error" not in known[ref] else read(ref) for ref in refs if available(ref)}
+
+
+def read_pdf(ref):
+    """Products and premises from one downloaded certificate; an unreadable one is noted and tried again next time."""
+    try:
+        return parse(PDF_DIR / f"{ref}.pdf")
+    except Exception as e:  # noqa: BLE001
+        print("parse error", ref, e, flush=True)
+        return {"products": [], "premises": [], "error": str(e)}
+
+
 def main():
+    """Download the certificates we do not have yet and write down what they say."""
     inv = [r for r in csv.DictReader(open(ROOT / "data/out/inventory.csv", encoding="utf-8"))
            if r["source"] == "organic_eu" and r["consumer_relevant"] == "True"]
     refs = [r["source_id"] for r in inv]
@@ -134,17 +155,10 @@ def main():
         download(refs)
     if "--download-only" in sys.argv:
         return
-    details = {}
-    for i, ref in enumerate(refs):
-        p = PDF_DIR / f"{ref}.pdf"
-        if not p.exists():
-            continue
-        try:
-            details[ref] = parse(p)
-        except Exception as e:  # noqa: BLE001
-            print("parse error", ref, e, flush=True)
-            details[ref] = {"products": [], "premises": [], "error": str(e)}
-    (ROOT / "data/out/organic_details.json").write_text(json.dumps(details, ensure_ascii=False, indent=0))
+    out = ROOT / "data/out/organic_details.json"
+    known = json.loads(out.read_text(encoding="utf-8")) if out.exists() and "--again" not in sys.argv else {}
+    details = collect(refs, known, lambda ref: (PDF_DIR / f"{ref}.pdf").exists(), read_pdf)
+    out.write_text(json.dumps(details, ensure_ascii=False, indent=0), encoding="utf-8")
     with_products = sum(1 for d in details.values() if d["products"])
     with_premises = sum(1 for d in details.values() if d["premises"])
     print(f"parsed {len(details)}: {with_products} with products, {with_premises} with premises", flush=True)

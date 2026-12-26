@@ -3,7 +3,7 @@
 The Geofabrik extract only has each element's latest timestamp. Bots and mass edits bump that date without anyone
 looking at the shop: in May 2026 a bot changed http:// websites to https://, so Farma Tuška (surveyed in 2015, closed
 since) looked freshly edited and its card showed no "old data" warning. This asks the OSM API, one request per second,
-and caches everything in data/raw/osm_meta.json (re-runs only fetch what is missing):
+and caches everything in data/raw/osm_meta.json (re-runs only fetch what is missing, --refresh asks again):
 
   1. the current version of every OSM place on the map (bulk, 200 ids per request). Deleted since the extract,
      or retagged (e.g. shop=farm -> disused:shop=farm), means the place is gone.
@@ -14,6 +14,7 @@ and caches everything in data/raw/osm_meta.json (re-runs only fetch what is miss
 
   python3 scripts/osm_meta.py            fetch what is missing, then print a summary
   python3 scripts/osm_meta.py --notes    also re-fetch the open notes
+  python3 scripts/osm_meta.py --refresh  ask again for every place (after a new extract; the old answers are out of date)
 """
 import json
 import math
@@ -43,12 +44,20 @@ def fold(s):
 
 
 def get(path):
-    wait = 1.0 - (time.time() - _last[0])
-    if wait > 0:
-        time.sleep(wait)
-    _last[0] = time.time()
-    with urllib.request.urlopen(urllib.request.Request(f"{API}/{path}", headers=UA), timeout=90) as r:
-        return json.load(r)
+    """One answer of the OpenStreetMap server, at most one question a second. A busy server is asked again after a pause."""
+    for pause in (10, 30, 60, None):
+        wait = 1.0 - (time.time() - _last[0])
+        if wait > 0:
+            time.sleep(wait)
+        _last[0] = time.time()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"{API}/{path}", headers=UA), timeout=90) as r:
+                return json.load(r)
+        except OSError as e:  # connection problems and error pages
+            if pause is None or getattr(e, "code", 500) < 500 and e.code != 429:  # 404 and 410 mean deleted: an answer
+                raise
+            print(f"{e}; asking again in {pause} s", flush=True)
+            time.sleep(pause)
 
 
 def fetch_current(kind, ids, out):
@@ -91,7 +100,10 @@ def metres(a, b):
 
 
 def main():
+    """Ask OpenStreetMap about every place on the map and keep the answers."""
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    if "--refresh" in sys.argv:
+        cache["current"] = {}
     cur, cs, hist = (cache.setdefault(k, {}) for k in ("current", "changesets", "history"))
 
     def save():
@@ -110,7 +122,8 @@ def main():
     save()
     mech = [i for i in ids if cur.get(i, {}).get("cs") and cs[str(cur[i]["cs"])]["mech"]]
     print(f"latest edit mechanical: {len(mech)}; fetching their history", flush=True)
-    for n, i in enumerate(x for x in mech if x not in hist):
+    stale = [x for x in mech if x not in hist or max(v["v"] for v in hist[x]) < cur[x]["v"]]  # edited again since we looked
+    for n, i in enumerate(stale):
         kind = {"n": "node", "w": "way", "r": "relation"}[i[0]]
         hist[i] = [{"v": e["version"], "ts": e["timestamp"], "cs": e["changeset"]}
                    for e in get(f"{kind}/{i[1:]}/history.json")["elements"]]

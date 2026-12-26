@@ -335,20 +335,32 @@ def is_food(product):
     return food and not raw
 
 
+# the legal description that follows the name of a wine: "Chardonnay, organic wine, bez zemepisného označenia, biele suché"
+WINE_LAW = re.compile(r",\s*(?:(?:organic|bio)\s+)?(?:wine|víno|tiché|biele|červené|ružové|suché|akostné|bez zemepisn\w*|ročník)\b.*$", re.I)
+
+
 def nice(s):
+    """A product name from a certificate as a shopper would say it."""
     s = re.sub(r"\s*\((?:[^()]*[A-Z][a-z]+ [a-z]+[^()]*|balenie[^()]*|príprava[^()]*|voľný zber[^()]*)\)", "", s)
-    s = re.split(r"\s+/\s+|/\s*(?=Organic|Bio |BIO |Organická)", s)[0]
+    s = re.split(r"\s+/\s+|/\s*(?=Organic|Bio |BIO |Organická)|\s+/[^/]+/\s", s)[0]  # translations; varieties: "čili /Damián/ chili"
+    s = WINE_LAW.sub("", s)
+    s = re.sub(r"\s-\s[A-C]$", "", s)  # quality mark of a bakery
     s = re.sub(r"\s*[–-]\s*odrod[ay]\b.*$|,\s*odrod[ay]\b.*$", "", s, flags=re.I)
     s = re.sub(r"\s*\([^)]*$", "", s)  # bracket cut off by the 70-character limit
-    s = " ".join(s.split()).strip(" ,;-–/")
+    s = re.sub(r"[\s,;/–-]+…$", "…" if len(s) > 60 else "", " ".join(s.split())).strip(" ,;-–/")
     if s.isupper() and len(s) > 3:
         s = s.capitalize()
     return s[0].upper() + s[1:] if s else s
 
 
+# what a farm packs for a shop chain is sold there, not at the farm
+FOR_A_CHAIN = re.compile(r"\b(billa|lidl|tesco|kaufland|biedronka|metro chef|rewe|migros|coop)\b", re.I)
+
+
 def summarize_products(products):
+    """The first ten products of a certificate in plain words, each once."""
     seen, out = set(), []
-    for p in products:
+    for p in [p for p in products if not FOR_A_CHAIN.search(p["name"])] or products:
         n = nice(p["name"])
         k = fold(n)
         if k and k not in seen:
@@ -382,7 +394,7 @@ def product_type(product):
 
 INDUSTRIAL = re.compile(r"kapsul|capsul|extrakt|extract|prášok|prasok|powder|protein|proteín|tablet|"
                         r"billa|lidl|tesco|kaufland|jumbo|kruidvat|rossmann|nature.s promise|"
-                        r"gym ?beam|happylife|fabio|private label", re.I)
+                        r"gym ?beam|happylife|fabio|private label|energy (gel|drink)|isodrink", re.I)
 GENERIC_CN = re.compile(r"^(spracované a konzervované|rastlinné a živočíšne oleje|mliečne výrobky a zmrzlina|"
                         r"výrobky mlynského|škroby|ostatné potravinárske|hotové jedlá|nápoje|"
                         r"potraviny z ekologickej|produkty z ekologickej|osivá z ekologickej|krmivá z ekologickej|"
@@ -517,8 +529,8 @@ def organic_features(geo, admin, outreach, review, stats, only_with_details=Fals
             elif centre and point_dist(centre, (lat, lon)) > 1500:
                 lat, lon, precision = centre[0], centre[1], "village"
                 stats["organic"]["village centre corrected from OSM"] += 1
-        premise_text = "; ".join(f"{p['label']}, {p['street']}, {p['postal'][:3]} {p['postal'][3:]} {p['city']}".replace(", , ", ", ")
-                                 for p in prod[:6]) if len(prod) > 1 else ""
+        where = dict.fromkeys(f"{p['label']}, {p['street']}, {p['postal'][:3]} {p['postal'][3:]} {p['city']}".replace(", , ", ", ") for p in prod)
+        premise_text = "; ".join(list(where)[:6]) if len(where) > 1 else ""  # one place is listed once per activity
         feats.append({
             "type": "Feature", "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
             "properties": {
@@ -717,8 +729,13 @@ BUY = {
 BUY_RX = {k: (re.compile(rf"\b(?:{text})"), re.compile(rf"\b(?:{name})")) for k, (text, name, _) in BUY.items()}
 
 
+# words that sound like dairy: coconut milk, cocoa butter, soy yoghurt, veal ("teľacie mliečko")
+NOT_DAIRY = re.compile(r"\b(?:kokos|mandlov|sojov|ovsen|ryzov|kakaov|konopn|arasidov|telac)\w*(?: \w+)? (?:mliek|mliec|masl|jogurt|smotan)\w*")
+
+
 def buy_groups(p):
-    text = fold(" ".join([p.get("label", ""), p.get("products", ""), p.get("how", "")]))
+    """The product groups a shopper can expect at a place."""
+    text = NOT_DAIRY.sub(" ", fold(" ".join([p.get("label", ""), p.get("products", ""), p.get("how", "")])))
     name = fold(p.get("name", ""))
     return [k for k, (_, _, cats) in BUY.items()
             if p["category"] in cats or BUY_RX[k][0].search(text) or BUY_RX[k][1].search(name)]

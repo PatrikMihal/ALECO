@@ -9,6 +9,7 @@ A free, open-source map of farms, salaše, bakeries, milk vending machines, mark
 - `site/data/obce.json`: all ~2,900 municipalities with their centre, so the search box can find any village or town, also one with nothing on the map. Loaded only when someone uses the search.
 - `site/data/kraje.geojson`: region outlines. Still generated, but the page no longer loads them since the location search replaced the region filter.
 - `site/fonts/`, `site/vendor/maplibre-gl-4.7.1/`: fonts and the map library, served from the site itself so visitors' browsers only contact OpenFreeMap (for map tiles), GoatCounter (anonymous visit counts, see below) and, for typed addresses, Photon. MapLibre came from the npm package, checked against its published sha512.
+- `site/hours.js` reads opening hours, `site/round.js` puts a shopping trip in order and builds its route links, `site/sw.js` keeps a copy for weak signal. The first two know nothing about the page, so the tests can run them on their own.
 - `scripts/`: the data pipeline. See `DATA_INVENTORY.md` for sources and `PLAN.md` for decisions.
 
 ## What is on the map
@@ -28,10 +29,17 @@ Every place gets its kraj, okres and obec from OSM boundary polygons, offline.
 1. **Kde hľadáte?** Type a village or town and pick it (or press Enter), or press *Moja poloha*. The list then shows the places within 10, 25 (default) or 50 km, nearest first, with a dashed circle on the map; *celé Slovensko* lists everything by distance. Addresses, streets and landmarks ("Obchodná 5, Bratislava", "Eurovea") come from OpenStreetMap through [Photon](https://photon.komoot.io/) (komoot), asked only when the text looks like an address or nothing of ours matches; addresses never go into links or counts. The same box also offers product words ("bryndza" → Syry), a product and a town together ("vajcia v Bratislave", "syr pri Pezinku"; the usual Slovak endings are understood) and places by their own name.
 2. **Čo chcete kúpiť?** Product chips with counts for the chosen area, from the `buy` field. Chips with nothing nearby are greyed out. When a product is picked, a note says how many nearby places do not tell us what they sell; they stay under *Všetko*. Each place card shows what it is listed under ("Kúpite tu", or "Vyrábajú" for certified producers not checked yet).
 
+3. **Teraz otvorené** shows only the places that we know are open at this minute, by Slovak time. The list and the card say "Otvorené do 18:00" or "Zatvorené, otvorí zajtra o 8:00". `site/hours.js` reads the usual forms of OpenStreetMap's opening hours and stays silent about the rest ("by phone", odd weeks) rather than guess. On a public holiday a line above the list explains the law (no retail sale by staff on 1 January, Good Friday, Easter Sunday, 24 December after 12:00, 25 and 26 December), and a place counts as open only when its own hours mention holidays or it never closes.
+4. **Nákupný okruh:** the plus beside a place adds it to a shopping trip of up to ten stops. The page orders them into the shortest way as the crow flies, from the chosen town if there is one, and hands the route to Google Maps or Mapy.com. A phone's browser without the Google Maps app shows only four stops, so the page says so from the fifth on. The trip lives only in the page's address.
+
 Under *Všetko* around a town, bakeries and plain markets ("Trh Brezno") come after everything else, under the heading "Pekárne a trhy": around Bratislava they are more than half of all places. Without a chosen place, the list follows the map; zoomed out to all of Slovakia it shows verified places and places with contacts first.
 
 **Links.** The address always holds the current search, and *Zdieľať výber* copies it, e.g. `?kde=Pezinok&km=10&co=syr`:
-`kde` village or town (plus `okres` when two share the name), `km` 10 / 50 / 0 (25 is left out), `co` a product group from the `buy` field, `bio=1`, `miesto` an open place. The visitor's own position (*Moja poloha*) never goes into a link. `lang=en` or `lang=sk` sets the language.
+`kde` village or town (plus `okres` when two share the name), `km` 10 / 50 / 0 (25 is left out), `co` a product group from the `buy` field, `bio=1`, `otvorene=1`, `miesto` an open place, `okruh` the stops of a shopping trip. The visitor's own position (*Moja poloha*) never goes into a link, a shared trip or a route. `lang=en` or `lang=sk` sets the language.
+
+**Light and dark.** The page follows the system's setting. All colours are named at the top of `site/style.css`, once for day and once for night; `app.js` reads the map's colours from there. The base map exists only in light, so `nightMap` in `app.js` recolours it.
+
+**Weak signal.** `site/sw.js` keeps the page and the list in the visitor's browser. Fresh files always come first; the copy is used when the network fails or takes longer than four seconds. To switch it off for everyone, publish a `sw.js` that contains only `self.registration.unregister()`; deleting the file is not enough.
 
 ## Languages and legal
 
@@ -50,27 +58,33 @@ Anonymous counts go to GoatCounter at <https://aleco-sk.goatcounter.com>: no coo
 | `miesto/<id>` | a place card opens (title = place name) |
 | `navigovat`, `zavolat`, `web`, `nahlasit-chybu` | buttons and links on a place card |
 | `zdielat-miesto`, `zdielat-vyber` | share buttons |
+| `filter/otvorene` | "open now" is switched on |
+| `okruh/pridat`, `okruh/odobrat`, `okruh/google`, `okruh/mapy`, `okruh/zdielat` | shopping trip: a place added or removed, a route opened, the trip shared |
 | `moja-poloha` | the location button was used |
-| `odkaz/hladanie`, `odkaz/miesto` | someone arrived through a shared link |
+| `odkaz/hladanie`, `odkaz/miesto`, `odkaz/okruh` | someone arrived through a shared link |
 | `napisat-email` | the e-mail button in the add/fix dialog |
 
 ## Update the data
 
 ```bash
-python3 scripts/fetch_sources.py                     # OSM extract for Slovakia (~350 MB) + GeoNames
-uv run --no-project --with osmium python scripts/osm_extract.py
-python3 scripts/traces_organic.py                    # EU organic certificate list
-python3 scripts/traces_details.py --download-only    # certificate PDFs, 1 per second, cached
-uv run --no-project --with pypdf python scripts/traces_details.py --parse-only
-python3 scripts/rpo_extract.py                       # company register (needs the RPO snapshot in ../gastro-leads/data/raw)
-python3 scripts/build_inventory.py                   # merge sources
-python3 scripts/build_seed.py                        # map data, private outreach list and report
-python3 scripts/osm_meta.py --notes                  # who last edited each OSM place, open "closed" notes (OSM API, cached)
-uv run --no-project --with osmium python scripts/osm_addresses.py   # certified producers' houses, village points (from the extract)
-python3 scripts/build_seed.py                        # again, with those dates and houses applied
+python3 scripts/refresh.py
 ```
 
-`build_seed.py` writes `data/out/report.md` with counts per region and category and every filtering decision.
+One command, about five minutes (the very first run also downloads some 1,300 certificates, one per second). It fetches the newest OpenStreetMap extract, village names and EU certificates, rebuilds the map, tests the websites and runs all tests. Do it once a month, so that renewed certificates come back and closed places go.
+
+It **stops and puts the old map back** when a step fails, a test fails or the result looks wrong: 5% more or fewer places, 15% more or fewer BIO badges, a phone number, opening hours, website or product list lost at more than 15% of the places, a hand-checked place missing, or a district that lost most of its places. The refused files stay in `data/out/refused`. What changed is in `data/out/refresh.md`: read it before you publish.
+
+| Option | When |
+|---|---|
+| `--offline` | rebuild from what is already here, after changing a rule or a hand check |
+| `--accept` | you looked at why it stopped and the new data is right |
+
+- The map file (350 MB) and the certificates (PDF) are kept outside the project in `~/.cache/aleco`, or wherever `ALECO_CACHE` points.
+- Every certificate is read once, because a new version gets a new number. After a change of the reading rules in `traces_details.py`, run it with `--parse-only --again`.
+- A careless edit in OpenStreetMap can break a border for a few days (on 25 December 2026 the whole Nitra region was open). Such an area keeps its shape from last time; `osm_extract.py` prints which ones.
+- It needs [uv](https://docs.astral.sh/uv/) for two packages, osmium and pypdf; their exact versions are in `scripts/refresh.py`.
+- Every step is a script of its own with its commands at the top of the file. `build_seed.py` writes `data/out/report.md` with counts per region and category and every filtering decision.
+- `scripts/rpo_extract.py` (company register, for the private outreach list) is not part of the refresh: it needs a separate snapshot of the register.
 
 ## Hand-checking
 
@@ -79,6 +93,9 @@ The curated results live in `data/checks/` and are committed, because they are t
 ```bash
 python3 scripts/checks.py init            # add new certified places to data/checks/places_checks.csv
 python3 scripts/find_websites.py          # look for producers' own websites (review before using)
+python3 scripts/read_websites.py fetch    # save the pages of the websites on the map that nobody has read yet
+python3 scripts/read_websites.py short 1 8           # their short text for reading, part 1 of 8
+python3 scripts/read_websites.py accept < x.jsonl    # let a note through only if its quote and phone stand on the page
 python3 scripts/check_websites.py         # test every website on the map; dead and parked links are dropped
 python3 scripts/checks.py set < x.jsonl   # record decisions: sells / wholesale / closed / duplicate / not_local / unclear
 python3 scripts/call_list.py              # who still needs a phone call (private: data/out/call_list.csv)
@@ -86,6 +103,16 @@ python3 scripts/build_seed.py             # rebuild the map with everything appl
 ```
 
 Any place on the map can be checked, OSM shops and markets too: `checks.py set` adds the row when the id is not in the file yet. The product words in `how` ("mlieko, syry, vajcia") also decide what the place is listed under in "Čo chcete kúpiť?". On the map, "sells" adds a "Predaj" line with the date it was verified and an "overené" mark in the list. `wholesale`, `closed`, `duplicate` and `not_local` take the place off the map. OSM places last edited by a person five or more years ago say so in their detail card. The date ignores bots and mass edits (`scripts/osm_meta.py`): in May 2026 a bot changed every http:// website to https://, which made Farma Tuška (surveyed in 2015, closed since) look freshly checked. `osm_meta.py` also drops places deleted or retagged in OSM since the extract and lists open OSM notes that say a place closed; those notes are hints to check by hand, since many are about a neighbouring shop.
+
+**Register of the food inspectors.** The veterinary and food administration publishes every registered establishment of a company and the reports of its inspections at [svps.sk](https://svps.sk/uradne-kontroly/). `scripts/food_register.py` asks it about farming and food companies (never private persons, about one question in two seconds, continues where it stopped) and lists their shops and vending machines with the date of the last inspection:
+
+```bash
+python3 scripts/food_register.py companies   # about two hours the first time
+python3 scripts/food_register.py visits      # when an inspector was last there
+python3 scripts/food_register.py list        # data/out/food_register.csv (private, a list of hints)
+```
+
+A registration alone does not prove that a place is open, so nothing gets on the map from it without a look by hand, and the results of inspections are never published here.
 
 Google Maps is not a source here: its terms forbid automated lookups, and its content must not be copied into open (ODbL) data. A closure, move or duplicate needs another source (the business register, an OSM note or newer OSM entry, the seller's own website), named in the row's `source`.
 
@@ -100,7 +127,7 @@ sh scripts/deploy.sh
 The link preview image (`site/og.png`) shows every place as a dot and the count; redraw it after a big data update:
 
 ```bash
-uv run --no-project --with pillow --with fonttools --with brotli python scripts/og_image.py
+uv run --no-project --with pillow==12.3.0 --with fonttools==4.68.0 --with brotli==1.2.0 python scripts/og_image.py
 ```
 
 ## Run locally
@@ -115,7 +142,20 @@ python3 -m http.server 8823 --directory site
 python3 -m unittest discover tests
 ```
 
-`tests/test_address.py` checks that every file gives the site's current address. If the address changes again, change it there first; the failing test then lists every place to correct. Redraw the preview image afterwards, because the address is written on it.
+They take a few seconds and need nothing installed; with [Node](https://nodejs.org/) they also run the page's own tests (`tests/*.test.mjs`: opening hours, shopping trip, weak signal).
+
+| File | Checks |
+|---|---|
+| `test_map_rules.py` | what gets on the map and what stays off: chains, sole traders, offices, expired certificates |
+| `test_published_data.py` | the finished files in `site/data`: no private data, nothing outside Slovakia, badges only with a certificate |
+| `test_refresh.py`, `test_fetch_sources.py`, `test_osm_meta.py`, `test_osm_files.py`, `test_admin.py` | the refresh: when it stops, broken downloads, stale dates, reading the map file, which district a place lies in |
+| `test_traces_details.py` | organic certificates: every product is read, page headings are not |
+| `test_food_register.py` | the food inspectors' register: which companies are asked, what counts as a shop |
+| `test_read_websites.py` | notes from websites get through only with a quote that stands on the page |
+| `test_page.py` | the parts of the page fit together: texts in both languages, colours for day and night, files |
+| `test_address.py` | every file gives the site's current address |
+
+If the site's address changes again, change it in `tests/test_address.py` first; the failing test then lists every place to correct. Redraw the preview image afterwards, because the address is written on it.
 
 ## Data rules
 

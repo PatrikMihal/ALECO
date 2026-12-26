@@ -2,10 +2,11 @@
 
 Why not Overpass: the public Overpass servers are often overloaded; a local extract is reproducible and fast.
 
-Input : data/raw/osm/slovakia-latest.osm.pbf  (https://download.geofabrik.de/europe/slovakia.html, ODbL)
+Input : the extract scripts/fetch_sources.py downloads (https://download.geofabrik.de/europe/slovakia.html, ODbL)
 Output: data/raw/osm_sk.json        places, same shape as Overpass "out tags center" (type, id, tags, lat/lon|center)
-        data/raw/osm/admin_sk.json  simplified polygons of kraje, okresy, obce for offline point lookups
-Run   : uv run --no-project --with osmium python scripts/osm_extract.py
+        data/raw/osm/admin_sk.json  simplified polygons of kraje, okresy, obce for offline point lookups. A border that is
+                                    broken in OpenStreetMap right now keeps the shape it had in this file before.
+Run   : uv run --no-project --with osmium==4.3.2 python scripts/osm_extract.py      (part of scripts/refresh.py)
 """
 import collections
 import json
@@ -16,8 +17,9 @@ from pathlib import Path
 
 import osmium
 
-ROOT = Path(__file__).resolve().parents[1]
-PBF = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data/raw/osm/slovakia-latest.osm.pbf"
+sys.path.insert(0, str(Path(__file__).parent))
+from osm_small import cut  # noqa: E402
+from paths import PBF, ROOT  # noqa: E402
 
 SHOPS = {"bakery", "farm", "organic", "health_food", "greengrocer", "butcher", "cheese", "dairy", "deli", "honey",
          "wine"}
@@ -27,9 +29,12 @@ VENDING = re.compile(r"milk|egg|cheese|dairy|meat|potato|honey|bread|fruit|veget
 SALAS = re.compile(r"^sala[šs]", re.I)
 FARMNAME = re.compile(r"farma|ranč", re.I)
 ADMIN_LEVELS = {"4", "6", "8", "9", "10"}
+# every key wanted() and the municipalities look at; osmium skips all other objects before Python sees them
+KEYS = ("shop", "organic", "vending", "amenity", "craft", "produce", "place", "tourism", "boundary")
 
 
 def wanted(t):
+    """Do these tags describe a place we may want on the map?"""
     if t.get("shop") in SHOPS or t.get("organic") in ("yes", "only"):
         return True
     if VENDING.search(t.get("vending", "")) or t.get("amenity") == "marketplace":
@@ -64,20 +69,45 @@ def simplify(ring, tol=0.00018):
     return out if len(out) >= 4 else ring
 
 
+def needed(o):
+    """Objects worth keeping from the big file: possible places, and the borders of regions, districts and municipalities."""
+    if o.is_relation():
+        return o.tags.get("boundary") == "administrative" and o.tags.get("admin_level") in ADMIN_LEVELS
+    return wanted(dict(o.tags)) or o.is_way() and o.tags.get("boundary") == "administrative"
+
+
+def with_previous(admin, exists, previous):
+    """The new borders, and the previous shape of areas that are still in OpenStreetMap but do not close right now.
+
+    Anyone can edit OpenStreetMap, so a border is sometimes broken for a few days: on 25 December 2026 an edit of the river
+    Ipeľ took the whole Nitra region with it, and every place inside would have dropped off the map as "not in Slovakia".
+    """
+    whole = {a["osm"] for a in admin}
+    kept = [a for a in previous if a["osm"] in exists and a["osm"] not in whole]
+    if kept:
+        print("broken in OpenStreetMap now, previous border kept: " + ", ".join(a["name"] for a in kept), flush=True)
+    return admin + kept
+
+
 def main():
+    """Read the extract and write the places and the borders."""
     t0 = time.time()
-    places, admin = [], []
+    with cut(PBF, KEYS, needed) as small:
+        print(f"small file with {small.stat().st_size // 2**20} MB after {time.time() - t0:.0f}s", flush=True)
+        read(small, t0)
+
+
+def read(source, t0):
+    """Places and borders from a file, written to data/raw."""
+    places, admin, borders = [], [], set()  # borders: every administrative area the file names, whole or broken
     levels = collections.Counter()
-    fp = (osmium.FileProcessor(str(PBF))
+    out = ROOT / "data/raw/osm/admin_sk.json"
+    previous = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
+    fp = (osmium.FileProcessor(str(source))
           .with_locations()
           .with_areas(osmium.filter.TagFilter(("boundary", "administrative")))
           .with_filter(osmium.filter.EmptyTagFilter()))
-    n = 0
     for o in fp:
-        n += 1
-        if n % 2_000_000 == 0:
-            print(f"{n:,} objects, {len(places)} places, {len(admin)} admin areas, {time.time() - t0:.0f}s",
-                  flush=True)
         if o.is_area():
             t = dict(o.tags)
             lvl = t.get("admin_level")
@@ -99,6 +129,8 @@ def main():
                           "population": t.get("population", ""),
                           "bbox": [min(xs), min(ys), max(xs), max(ys)], "rings": rings})
             continue
+        if o.tags.get("boundary") == "administrative":
+            borders.add(f"{'r' if o.is_relation() else 'w'}{o.id}")
         if o.is_relation():
             continue
         t = dict(o.tags)
@@ -121,7 +153,7 @@ def main():
     ts = fp.header.get("osmosis_replication_timestamp") if hasattr(fp, "header") else ""
     (ROOT / "data/raw/osm_sk.json").write_text(json.dumps(
         {"source": "Geofabrik slovakia-latest.osm.pbf", "osm_base": ts, "elements": places}, ensure_ascii=False))
-    (ROOT / "data/raw/osm/admin_sk.json").write_text(json.dumps(admin, ensure_ascii=False, separators=(",", ":")))
+    out.write_text(json.dumps(with_previous(admin, borders, previous), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"done in {time.time() - t0:.0f}s: {len(places)} places, admin areas by level {dict(levels)}", flush=True)
 
 

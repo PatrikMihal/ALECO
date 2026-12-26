@@ -287,5 +287,39 @@ class MapRulesTest(unittest.TestCase):
         self.assertEqual({k for p in self.map.values() for k in p if k.startswith("_") or k == "ico"}, set())
 
 
+class CertifiedProductsTest(unittest.TestCase):
+    """What the product list of an organic certificate means for a shopper."""
+
+    def test_plant_milk_and_cocoa_butter_are_no_dairy(self):
+        """They only sound like it."""
+        place = {"name": "Dobroty s.r.o.", "category": "producer", "products": "Kokosové mlieko sušené, Kakaové maslo, Sójový jogurt, Telacie mliečko"}
+        self.assertEqual(build_seed.buy_groups(place), [])
+        self.assertEqual(build_seed.buy_groups({**place, "products": "Ovčie mlieko, Kakaové maslo"}), ["mlieko"])
+
+    def test_names_as_a_shopper_would_say_them(self):
+        """Without varieties, translations, quality marks and the legal description of a wine."""
+        for raw, wanted in {
+            "Chardonnay, organic wine, bez zemepisného označenia, biele suché,…": "Chardonnay",
+            "Rizling vlašský, biele, suché, ročník": "Rizling vlašský",
+            "Ríbezle - biela, červená": "Ríbezle - biela, červená",
+            "Paprika ročná - čili /Damián/ Annual pepper - chili /Damián/…": "Paprika ročná - čili",
+            "Medveďák Jablkovica Prim 0,35l,…": "Medveďák Jablkovica Prim 0,35l",
+            "Špaldová celozrnná vianočka - A": "Špaldová celozrnná vianočka",
+            "Šťava z červenej repy, 100 % bio": "Šťava z červenej repy, 100 % bio",
+        }.items():
+            self.assertEqual(build_seed.nice(raw), wanted)
+
+    def test_sports_gels_are_no_local_food(self):
+        """A maker of energy gels has a certificate too, but its ingredients come from the tropics."""
+        products = [{"name": n} for n in ("Chimpanzee Energy Gel Aronia", "Alpen Power Isodrink", "Alpen Power Organic Energy Gel Apple", "Pestrec mariánsky")]
+        self.assertEqual(build_seed.classify({"name": "Gély s.r.o."}, products, ["processed_food"], "Preparation; Production")[0], "industrial")
+
+    def test_products_made_for_shop_chains_are_not_shown(self):
+        """You cannot buy them from the farm; the rest of its list is what counts."""
+        names = ["Špargľa biela", "BILLA BIO ŠPARGĽA BIELA", "METRO Chef Bio špargľa", "Mlieko 1 L PET BIEDRONKA / Organic milk", "Jahody"]
+        self.assertEqual(build_seed.summarize_products([{"name": n} for n in names]), "Špargľa biela, Jahody")
+        self.assertEqual(build_seed.summarize_products([{"name": "COOP Jednota BIO Šípka"}]), "COOP Jednota BIO Šípka")
+
+
 if __name__ == "__main__":
     unittest.main()
