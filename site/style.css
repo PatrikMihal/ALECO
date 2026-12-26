@@ -1,22 +1,47 @@
 :root {
-  --ink: #17322a;        /* spruce: text, primary */
+  color-scheme: light dark;
+  --ink: #17322a;        /* spruce: text */
   --muted: #56665e;
   --line: #d6dcd4;
   --field: #eef1ea;      /* panel wash */
-  --paper: #ffffff;
-  --stamp: #2e6b45;      /* BIO certificate stamp */
-  --rye: #b8862b;
-  --beet: #9a2f4e;
-  --milk: #2f6db5;
+  --paper: #ffffff;      /* inputs, buttons, dialogs */
+  --lift: rgba(255, 255, 255, 0.7);   /* a list row under the pointer */
+  --glass: rgba(255, 255, 255, 0.9);  /* the legend over the map */
+  --strong: #17322a;     /* filled buttons, clusters on the map */
+  --on-strong: #ffffff;
+  --stamp: #2e6b45;      /* BIO certificate stamp, "open now" */
   --focus: #2f6db5;
+  --edge: #ffffff;       /* the ring around points on the map */
+  /* place groups, on the map and in the list */
+  --g-farms: #2e6b45; --g-wine: #7a2343; --g-bakeries: #b8862b; --g-vending: #2f6db5; --g-markets: #b24a2c; --g-shops: #3e8e86;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2317322a' stroke-width='1.6'/%3E%3C/svg%3E");
   --display: "Vollkorn", Georgia, serif;
   --ui: "Alegreya Sans", system-ui, sans-serif;
+}
+/* the same spruce at night; app.js tints the map to match (nightMap) */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e6ede5;
+    --muted: #a5b6ab;
+    --line: #35493f;
+    --field: #14221c;
+    --paper: #1f3029;
+    --lift: rgba(255, 255, 255, 0.05);
+    --glass: rgba(20, 34, 28, 0.9);
+    --strong: #cfe2d3;
+    --on-strong: #14221c;
+    --stamp: #8bd2a3;
+    --focus: #8fbcf0;
+    --edge: #14221c;
+    --g-farms: #6fc08d; --g-wine: #d98aa5; --g-bakeries: #e0b65c; --g-vending: #86b5f0; --g-markets: #ea9574; --g-shops: #78cbc1;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23e6ede5' stroke-width='1.6'/%3E%3C/svg%3E");
+  }
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
-  background: var(--paper);
+  background: var(--field);
   color: var(--ink);
   font: 17px/1.45 var(--ui);
 }
@@ -87,20 +112,21 @@ a { color: var(--ink); text-underline-offset: 2px; }
   cursor: pointer;
 }
 .chip .n { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
-.chip[aria-pressed="true"] .n { color: rgba(255, 255, 255, 0.8); }
+.chip[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); border-color: var(--strong); }
+.chip[aria-pressed="true"] .n { color: inherit; opacity: 0.8; }
 .chip:disabled { opacity: 0.45; cursor: default; }
 
 .select select {
   padding: 7px 30px 7px 10px;
   font: 500 0.98rem var(--ui);
   color: var(--ink);
-  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2317322a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;
+  background: var(--paper) var(--arrow) no-repeat right 10px center;
   border: 1px solid var(--line);
   border-radius: 6px;
   appearance: none;
   cursor: pointer;
 }
+.toggles { display: flex; flex-wrap: wrap; gap: 4px 22px; }
 .toggle { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--stamp); }
 .link-btn {
@@ -144,25 +170,38 @@ a { color: var(--ink); text-underline-offset: 2px; }
 .list .more { padding: 14px 12px 4px; }
 
 .list { list-style: none; margin: 0; padding: 0 12px 12px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; border-bottom: 1px solid var(--line); }
 .item {
   display: grid;
   grid-template-columns: 12px 1fr auto;
-  gap: 4px 12px;
+  gap: 2px 12px;
   align-items: baseline;
   width: 100%;
-  padding: 11px 12px;
+  padding: 11px 6px 11px 12px;
   text-align: left;
   font: inherit; color: inherit;
   background: none;
   border: 0;
-  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
-.item:hover { background: rgba(255, 255, 255, 0.7); }
+.item:hover { background: var(--lift); }
 .item .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); align-self: center; }
 .item .name { font-weight: 700; line-height: 1.25; }
 .item .km { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
 .item .meta { grid-column: 2 / 4; color: var(--muted); font-size: 0.93rem; }
+.item .open, .facts .open { color: var(--stamp); font-weight: 700; }
+/* plus = put it into the shopping round, tick = it is there; the lines are drawn so they need no icon font */
+.tick, .drop { position: relative; width: 44px; height: 44px; padding: 0; background: none; border: 0; border-radius: 50%; color: var(--muted); cursor: pointer; }
+.tick::before, .tick::after, .drop::before, .drop::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 2px; margin: -1px 0 0 -8px; background: currentColor; border-radius: 1px;
+}
+.tick::after { transform: rotate(90deg); }
+.tick:hover, .drop:hover { color: var(--ink); background: var(--lift); }
+.tick[aria-pressed="true"] { color: var(--on-strong); }
+.tick[aria-pressed="true"]::before { width: 26px; height: 26px; margin: -13px 0 0 -13px; background: var(--strong); border-radius: 50%; }
+.tick[aria-pressed="true"]::after { width: 6px; height: 11px; margin: -8px 0 0 -4px; background: none; border: solid currentColor; border-width: 0 2.5px 2.5px 0; border-radius: 0; transform: rotate(45deg); }
+.drop::before { transform: rotate(45deg); }
+.drop::after { transform: rotate(-45deg); }
 .bio-mini {
   display: inline-block; margin-left: 6px; padding: 0 5px;
   font: 700 0.72rem/1.5 var(--ui); letter-spacing: 0.04em;
@@ -193,7 +232,7 @@ a { color: var(--ink); text-underline-offset: 2px; }
   display: inline-block;
   padding: 9px 16px;
   font: 700 1rem var(--ui);
-  color: #fff; background: var(--ink);
+  color: var(--on-strong); background: var(--strong);
   border: 0; border-radius: 6px;
   text-decoration: none; cursor: pointer;
 }
@@ -208,26 +247,52 @@ a { color: var(--ink); text-underline-offset: 2px; }
 .stamp .big { font: 700 34px var(--display); }
 .stamp-wrap p { margin: 0; font-size: 0.95rem; }
 
+/* ---------- shopping round: a bar at the bottom edge of the panel, unfolds into the route ---------- */
+.round { position: sticky; bottom: 0; z-index: 2; background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(10, 22, 17, 0.12); }
+.round[hidden] { display: none; }
+.round-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 8px 24px;
+  font: 700 1rem var(--ui); text-align: left; color: var(--ink); background: none; border: 0; cursor: pointer;
+}
+.round-bar::after { content: ""; width: 9px; height: 9px; margin-top: 4px; border: solid currentColor; border-width: 2px 0 0 2px; transform: rotate(45deg); }
+.round-bar[aria-expanded="true"]::after { margin-top: -6px; transform: rotate(225deg); }
+#roundBody { max-height: 50dvh; overflow-y: auto; padding: 0 24px 4px; }
+.round-start { margin: 0 0 2px; color: var(--muted); font-size: 0.93rem; }
+.round-stops { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: stop; }
+.round-stops li { display: grid; grid-template-columns: 26px auto 1fr 44px; align-items: center; gap: 0 8px; counter-increment: stop; }
+.round-stops li::before {
+  content: counter(stop); width: 24px; height: 24px; font: 700 0.85rem/24px var(--ui); text-align: center;
+  color: var(--on-strong); background: var(--strong); border-radius: 50%;
+}
+.round-stops .link-btn { text-align: left; }
+#roundNote { margin: 0 0 12px; }
+.round .actions { margin-bottom: 12px; }
+
 /* ---------- map ---------- */
 .map-wrap { position: relative; min-height: 0; }
 #map { position: absolute; inset: 0; }
-.maplibregl-popup-content { font: 1rem var(--ui); color: var(--ink); padding: 8px 12px; border-radius: 6px; }
+/* the map library's own buttons and credits follow the page's colours */
+.map-wrap .maplibregl-ctrl-group { background: var(--paper); }
+.map-wrap .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+.map-wrap .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--glass); color: var(--ink); }
+.map-wrap .maplibregl-ctrl-attrib a { color: inherit; }
+@media (prefers-color-scheme: dark) { .map-wrap .maplibregl-ctrl-icon, .map-wrap .maplibregl-ctrl-attrib-button { filter: invert(1); } }
 .legend {
   position: absolute; top: 10px; left: 10px; z-index: 1;
   display: flex; flex-wrap: wrap; gap: 3px 12px; max-width: calc(100% - 70px);
   margin: 0; padding: 6px 10px; list-style: none;
   font-size: 0.8rem; color: var(--ink);
-  background: rgba(255, 255, 255, 0.9); border-radius: 6px;
+  background: var(--glass); border-radius: 6px;
 }
 .legend li { display: inline-flex; align-items: center; gap: 5px; }
 .legend .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
-.legend .dot.bio { background: #fff; box-shadow: inset 0 0 0 2.5px var(--stamp); }
+.legend .dot.bio { background: var(--paper); box-shadow: inset 0 0 0 2.5px var(--stamp); }
 
 /* ---------- dialog ---------- */
-dialog { max-width: 32rem; border: 1px solid var(--line); border-radius: 8px; padding: 24px; color: var(--ink); }
+dialog { max-width: 32rem; border: 1px solid var(--line); border-radius: 8px; padding: 24px; color: var(--ink); background: var(--paper); }
 dialog p { max-width: 62ch; }
 dialog h2 { margin: 0 0 8px; font: 700 1.5rem var(--display); }
-dialog::backdrop { background: rgba(23, 50, 42, 0.4); }
+dialog::backdrop { background: rgba(10, 22, 17, 0.55); }
 .mail-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 
 .foot { margin-top: auto; padding: 16px 24px 24px; border-top: 1px solid var(--line); }
@@ -235,6 +300,23 @@ dialog::backdrop { background: rgba(23, 50, 42, 0.4); }
 .small { font-size: 0.88rem; color: var(--muted); }
 
 /* ---------- mobile: map on top, list below ---------- */
+/* fingers need 44 px */
+@media (max-width: 760px), (pointer: coarse) {
+  .chip, .btn, .select select, .lang button, .where input { min-height: 44px; }
+  .chip { align-items: center; padding: 5px 14px; }
+  .lang button { min-width: 44px; }
+  .toggle { min-height: 44px; }
+  .toggle input { width: 22px; height: 22px; }
+  .btn { display: inline-flex; align-items: center; }
+  .link-btn { display: inline-flex; align-items: center; min-height: 44px; }
+  /* inside a sentence the word keeps its size, only the area around it reacts to the finger */
+  .hint .link-btn, .empty .link-btn { position: relative; display: inline; min-height: 0; }
+  .hint .link-btn::after, .empty .link-btn::after { content: ""; position: absolute; inset: -12px -8px; }
+  .foot p { margin: 0; }
+  .foot p.small { margin-top: 8px; }
+  .suggest-item { min-height: 48px; }
+  .map-wrap .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+}
 @media (max-width: 760px) {
   body { font-size: 16px; }
   .app { grid-template-columns: 1fr; grid-template-rows: 42dvh 1fr; }
@@ -245,7 +327,11 @@ dialog::backdrop { background: rgba(23, 50, 42, 0.4); }
   .intro .lede, .intro .stats { display: none; }
   .intro .tagline { display: block; margin: 0; font-size: 0.95rem; line-height: 1.3; }
   .lang { position: static; margin-left: auto; align-self: center; }
-  .controls { padding: 12px 16px 4px; }
+  .controls { padding: 12px 16px 4px; gap: 10px; }
+  .step { gap: 6px; }
+  /* one row that slides sideways, so the list below stays in sight */
+  .chips { flex-wrap: nowrap; margin: 0 -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
+  .chip { flex: none; }
   .count-row { margin: 6px 16px; }
   .hint { margin: 10px 16px 0; }
   .legend { top: 8px; left: 8px; gap: 2px 9px; padding: 4px 8px; font-size: 0.74rem; }
@@ -254,6 +340,8 @@ dialog::backdrop { background: rgba(23, 50, 42, 0.4); }
   .stamp-wrap { gap: 14px; margin: 0 0 18px; }
   .stamp { width: 84px; height: 84px; }
   .foot { padding: 14px 16px 20px; }
+  .round-bar { padding: 8px 16px; }
+  #roundBody { padding: 0 16px 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

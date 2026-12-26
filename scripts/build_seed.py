@@ -96,6 +96,10 @@ def vending_label(v):
     return "Automat na ovocie a zeleninu" if has["fruit"] or has["vegetable"] else "Automat na potraviny"
 
 
+# a restaurant called salaš: whether it also sells cheese to take home is not known until somebody checks (buy_groups)
+SERVES_MEALS = "Salaš s reštauráciou"  # English in site/app.js LABELS_EN
+
+
 def osm_category(t):
     """Return (category, label override or '') or (None, reason) for an OSM tag dict."""
     shop, craft, amenity, name = t.get("shop"), t.get("craft"), t.get("amenity"), t.get("name", "")
@@ -107,6 +111,11 @@ def osm_category(t):
     if amenity == "marketplace":
         return (None, "market: not food") if NOT_FOOD_MARKET.search(name) else ("market", "")
     if re.match(r"sala[šs]\b", name, re.I):
+        if not (shop or craft):  # in the mountains "salaš" is often just an empty hut for hikers, or a signpost to one
+            if amenity == "shelter" or t.get("tourism") in ("wilderness_hut", "alpine_hut", "information"):
+                return None, "salaš: a hut or a signpost"
+            if amenity in ("restaurant", "fast_food", "pub", "cafe", "bar"):
+                return "salas", SERVES_MEALS
         return "salas", ""
     if craft == "winery" or (shop == "wine" and WINERY_NAME.search(name)):
         return "winery", ""
@@ -208,6 +217,10 @@ def osm_features(stats):
         if lat is None:
             continue
         cat, label = osm_category(t)
+        if cat and re.fullmatch(r"((Mo-Su|PH|Mo-Su,PH) )?(off|closed)", t.get("opening_hours", "").strip(), re.I):
+            cat, label = None, "closed: its opening hours say so"
+        elif cat and t.get("demolished:building"):
+            cat, label = None, "closed: the building was demolished"
         if not cat:
             stats["osm_skipped"][label] += 1
             continue
@@ -580,6 +593,27 @@ def distinctive(name):
     return {w for w in norm(name).split() if len(w) >= 4 and w not in MERGE_GENERIC}
 
 
+# places found on the producer's own website (source "web") or in the public register of food businesses ("svps", see
+# scripts/food_register.py), each one checked by hand; `seen` is the day of the last official visit, `note` is never published
+ADDED_FIELDS = ["id", "source", "name", "category", "label", "how", "address", "postcode", "obec", "lat", "lon", "precision",
+                "website", "phone", "hours", "seen", "checked", "source_url", "note"]
+
+
+def added_features(feats, stats):
+    """The places from data/checks/added_places.csv, except those that have come to OpenStreetMap or the organic register since."""
+    out = []
+    for r in read_csv(ROOT / "data/checks/added_places.csv"):
+        at = [round(float(r["lon"]), 6), round(float(r["lat"]), 6)]
+        if any(norm(f["properties"]["name"]) == norm(r["name"]) and metres(f["geometry"]["coordinates"], at) < 300 for f in feats):
+            stats["checks"]["added by hand: mapped elsewhere since"] += 1
+            continue
+        keep = {k: r[k] for k in ADDED_FIELDS if k not in ("lat", "lon", "obec", "source_url", "note")}
+        out.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": at},
+                    "properties": {**keep, "bio": False, "products": ""}})
+        stats["checks"][f"added by hand: {r['source']}"] += 1
+    return out
+
+
 def apply_checks(feats, stats, admin=None):
     """Hand-check results (data/checks/places_checks.csv) and the website check (data/checks/websites.csv)."""
     sys.path.insert(0, str(Path(__file__).parent))
@@ -589,9 +623,11 @@ def apply_checks(feats, stats, admin=None):
     out = []
     for f in feats:
         p = f["properties"]
-        c = checks.get(p["id"]) or next((checks[i] for i in p.get("_bio_ids", []) if i in checks), None)
-        if c and p["source"] == "osm" and c["status"] in ("wholesale", "not_local"):
-            c = None  # the certificate holder sells wholesale, but this OSM place is a shop people can visit
+        c = checks.get(p["id"])
+        if not c:
+            c = next((checks[i] for i in p.get("_bio_ids", []) if i in checks), None)
+            if c and p["source"] == "osm" and c["status"] in ("wholesale", "not_local"):
+                c = None  # the certificate holder sells wholesale, but this OSM place is a shop people can visit
         if c and c["status"] in ("wholesale", "closed", "duplicate", "not_local", "chain"):
             stats["checks"][f"removed: {c['status']}"] += 1
             continue
@@ -609,10 +645,12 @@ def apply_checks(feats, stats, admin=None):
                 p.update(obec=a["obec"], okres=a["okres"], kraj=a["kraj"], kraj_id=a["kraj_id"])
             stats["checks"]["pin moved"] += 1
         if c and c["status"] in ("sells", "unclear", ""):
-            for k in ("website", "phone"):
-                if c[k] and not p.get(k):
-                    p[k] = c[k]
-                    stats["checks"][f"{k} added from check"] += 1
+            for k in ("website", "phone", "hours"):
+                if c.get(k) == "-":
+                    p.pop(k, None)  # what OpenStreetMap says is wrong or no longer holds
+                elif c.get(k) and (c["status"] == "sells" or k == "website" or not p.get(k)):
+                    p[k] = c[k]  # read on the seller's own website, so better than an old edit in OpenStreetMap
+                    stats["checks"][f"{k} from check"] += 1
         if p.get("website"):
             r = sites.get(norm_url(p["website"]))
             if r and r["ok"] == "0":
@@ -704,7 +742,7 @@ def kraje_geojson(admin):
 
 # --------------------------------------------------------- what you can buy ----------------------------------------
 # Product groups for the site's "Čo chcete kúpiť?" filter (keys must match BUY in site/app.js). A place gets a group when
-#  - its type sells it by definition (a bakery sells bread, a salaš cheese), or
+#  - its type sells it by definition (a bakery sells bread, a salaš cheese, but not a salaš restaurant), or
 #  - a stem starts a word in its type label, product list or hand-check note, or
 #  - a safer, shorter stem starts a word in its name (names also carry village names: "Hruštín", "Včelince").
 # Places whose offer we do not know (most markets and farm shops) get no group and only show under "Všetko".
@@ -717,7 +755,7 @@ BUY = {
              r"meat|fish|zverin|divin", r"maso|masiar|udenin|rybar|pstruh", {"butcher"}),
     "med": (r"med\b|medu\b|medy\b|medovin|medar|medomat|vcelar|vcelie produkt|vcelstv|propolis|honey",
             r"med\b|medar|medomat|vcelar", {"honey"}),
-    "ovocie": (r"ovoc|jablk|jablc|hrusk|slivk|marhul|broskyn|nektarin|cersn|jahod|malin|cucoried|brusnic|ribez|egres|"
+    "ovocie": (r"ovoc(?!n\w+ (?:vin|oct|ocot|destil))|jablk|jablc|hrusk|slivk|marhul|broskyn|nektarin|ceresn|visn|jahod|malin|cucoried|brusnic|ribez|egres|"
                r"orech|liesk|gastan|aroni|rakytnik|bazov|drien|sipk|kdoul|melon|samozber|sad\b|sady\b|apple|fruit|berr",
                r"ovoc|sad\b|sady\b|samozber|jablk|cucoried|berry", {"greengrocer"}),
     "zelenina": (r"zelenin|zemiak|mrkv|cibul|cesnak|kapust|paradaj|paprik|uhork|cuket|salat|spenat|petrzlen|zeler|cvikl|"
@@ -737,8 +775,9 @@ def buy_groups(p):
     """The product groups a shopper can expect at a place."""
     text = NOT_DAIRY.sub(" ", fold(" ".join([p.get("label", ""), p.get("products", ""), p.get("how", "")])))
     name = fold(p.get("name", ""))
+    kind = "" if p.get("label") == SERVES_MEALS else p["category"]
     return [k for k, (_, _, cats) in BUY.items()
-            if p["category"] in cats or BUY_RX[k][0].search(text) or BUY_RX[k][1].search(name)]
+            if kind in cats or BUY_RX[k][0].search(text) or BUY_RX[k][1].search(name)]
 
 
 def main():
@@ -816,6 +855,11 @@ def main():
                 merged.add(bp["id"])
     stats["organic"]["merged into OSM place"] = len(merged)
     feats += [b for b in bio if b["properties"]["id"] not in merged]
+    added = added_features(feats, stats)
+    for f in added:
+        a = admin.lookup(*f["geometry"]["coordinates"])
+        f["properties"].update(obec=a["obec"], okres=a["okres"], kraj=a["kraj"], kraj_id=a["kraj_id"])
+    feats += added
 
     feats = apply_checks(feats, stats, admin)
     spread_stacked(feats, stats)

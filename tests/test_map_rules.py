@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import build_seed  # noqa: E402
+import checks  # noqa: E402
 
 TODAY = date.today()
 VALID, YESTERDAY = (TODAY + timedelta(days=200)).isoformat(), (TODAY - timedelta(days=1)).isoformat()
@@ -90,11 +91,25 @@ TWICE_B = osm("Salaš Pod lesom", lat=48.7105, lon=19.3105, tourism="attraction"
 CITY_SALAS = osm("Salaš Petržalka", lat=48.1, lon=17.1, amenity="restaurant")
 ABROAD = osm("Farma Za hranicou", lon=22.7, shop="farm")
 CLOSED = osm("Farma Zatvorená", shop="farm")
-SELLS = osm("Farma Overená", shop="farm")
+SELLS = osm("Farma Overená", shop="farm", opening_hours="Mo-Fr 08:00-16:00")
 MOVED = osm("Farma Presunutá", shop="farm")
 CERTIFIED_SHOP = osm("Eko sad", lat=48.61, lon=19.52, shop="farm", opening_hours="Mo-Fr 08:00-16:00")
 WHOLESALE_SHOP = osm("Bio mlyn", lat=48.82, lon=19.83, shop="farm")
 DEAD_WEB = osm("Farma Bez webu", shop="farm", website="https://mrtvy.example")
+HUT = osm("Salaš pod Skalou", tourism="wilderness_hut", website="https://chaty.example/salas")
+SHELTER = osm("Salaš Dolina", amenity="shelter", shelter_type="basic_hut")
+SIGNPOST = osm("Salaš", tourism="information", information="guidepost")
+SALAS_RESTAURANT = osm("Salaš Pri ceste", amenity="restaurant")
+SALAS_SHOP = osm("Salaš Syrový", amenity="restaurant", shop="cheese")
+SAID_CLOSED = [osm("Pekáreň Zavretá", shop="bakery", opening_hours="Mo-Su off"), osm("Pekáreň Skončila", shop="bakery", opening_hours="closed")]
+FURNITURE = osm("Bazár", amenity="marketplace")
+DEMOLISHED = osm("Salaš", shop="cheese", **{"demolished:building": "yes"})
+CHERRIES = osm("Čerešňový sad", shop="farm", description="Čerešne a višne")
+FRUIT_WINE = osm("Vinárstvo Malina Vzor", craft="winery", description="Ovocné víno, ovocné octy")
+NEW_WEBSITE = osm("Jahodová farma", shop="farm", opening_hours="Mo-Su 06:00-18:00", website="https://stary.example", phone="+421 900 000 001")
+WRONG_WEBSITE = osm("Pivnica pod Vzorom", craft="winery", website="https://sudy.example", opening_hours="Mo-Su 08:00-18:00")
+OLD_ESHOP = osm("Salaš Vzorový", shop="cheese", website="https://mrtvy.example")
+MAPPED_SINCE = osm("Farma Medzitým Zmapovaná", lat=48.75, lon=19.75, shop="farm")
 
 ORGANIC = []  # the made-up organic certificates
 
@@ -152,10 +167,21 @@ def write_inputs(root):
         o["cert"]: {"products": [{"name": n, "tags": []} for n in o["products"]], "premises": []} for o in ORGANIC}))
     write_csv(root / "data/checks/places_checks.csv", [
         dict(id=CLOSED, status="closed"),
-        dict(id=SELLS, status="sells", how="Predajňa na farme: vajcia, zemiaky", checked="2026-12-01", website="https://overena.example"),
+        dict(id=SELLS, status="sells", how="Predajňa na farme: vajcia, zemiaky", checked="2026-12-01", website="https://overena.example",
+             hours="Fr 14:00-18:00"),
         dict(id=MOVED, status="unclear", lat="48.9", lon="19.9", address="Nová 3"),
-        dict(id=WHOLESALE, status="wholesale")],
-        ["id", "name", "status", "how", "website", "phone", "source", "checked", "note", "lat", "lon", "address"])
+        dict(id=FURNITURE, status="not_local"),
+        dict(id=WRONG_WEBSITE, status="unclear", website="-", hours="-"),
+        dict(id=NEW_WEBSITE, status="sells", how="Samozber v sezóne: jahody", checked="2026-12-01", website="https://novy.example", hours="-"),
+        dict(id=OLD_ESHOP, status="unclear", website="https://hlavny.example"),
+        dict(id=WHOLESALE, status="wholesale")], checks.FIELDS)
+    write_csv(root / "data/checks/added_places.csv", [
+        dict(id="web-farma-u-nas", source="web", name="Farma U nás", category="farm", how="E-shop, odber po dohode: syry", address="52", obec="Dedina",
+             lat="48.7", lon="19.65", precision="exact", website="https://unas.example", phone="+421 900 000 002", checked="2026-12-26", note="secret"),
+        dict(id="svps-1", source="svps", name="Mliečny automat", category="vending", label="Mliečny automat", address="Hlavná 5", obec="Dedina",
+             lat="48.72", lon="19.65", precision="exact", seen="2026-12-15"),
+        dict(id="svps-2", source="svps", name="Farma medzitým zmapovaná", category="farm", lat="48.7504", lon="19.7503", precision="exact")],
+        build_seed.ADDED_FIELDS)
     write_csv(root / "data/checks/websites.csv", [dict(url="https://mrtvy.example", ok="0", reason="domain does not exist")],
               ["url", "ok", "status", "final_url", "title", "reason", "checked"])
 
@@ -224,6 +250,15 @@ class MapRulesTest(unittest.TestCase):
         """A salaš in Petržalka is a restaurant; a farm behind the border is not Slovak."""
         self.not_on_map(CITY_SALAS, ABROAD)
 
+    def test_huts_and_signposts_called_salas_stay_off(self):
+        """In the mountains "salaš" is often just an empty hut for hikers; nobody sells cheese there."""
+        self.not_on_map(HUT, SHELTER, SIGNPOST)
+
+    def test_a_salas_restaurant_promises_no_cheese(self):
+        """Unless it is also mapped as a shop, or somebody checked it."""
+        self.assertEqual((self.map[SALAS_RESTAURANT]["label"], self.map[SALAS_RESTAURANT].get("buy")), ("Salaš s reštauráciou", None))
+        self.assertEqual((self.map[SALAS_SHOP].get("label", ""), self.map[SALAS_SHOP]["buy"]), ("", ["syr"]))
+
     def test_the_date_is_the_last_edit_by_a_person(self):
         """A robot's edit in 2026 must not make a place last seen in 2015 look fresh."""
         self.assertEqual(self.map[FARM]["osm_edited"][:4], "2015")
@@ -266,8 +301,50 @@ class MapRulesTest(unittest.TestCase):
         self.not_on_map(CLOSED, WHOLESALE)
         self.assertEqual((self.map[SELLS]["how"], self.map[SELLS]["checked"]), ("Predajňa na farme: vajcia, zemiaky", "2026-12-01"))
         self.assertEqual(self.map[SELLS]["website"], "https://overena.example")
+        self.assertEqual(self.map[SELLS]["hours"], "Fr 14:00-18:00")  # the seller's own hours beat OpenStreetMap's
         self.assertEqual((self.map[MOVED]["at"], self.map[MOVED]["address"]), ([19.9, 48.9], "Nová 3"))
         self.on_map(WHOLESALE_SHOP)
+
+    def test_the_sellers_own_website_wins(self):
+        """What a check found there replaces the old website; "-" takes away opening hours that no longer hold."""
+        place = self.map[NEW_WEBSITE]
+        self.assertEqual((place["website"], place["phone"], "hours" in place), ("https://novy.example", "+421 900 000 001", False))
+
+    def test_a_website_found_by_hand_replaces_a_dead_one(self):
+        """Also when it does not say whether they sell directly: the producer still has a website, so there is no warning."""
+        place = self.map[OLD_ESHOP]
+        self.assertEqual((place.get("website"), "web_dead" in place, "checked" in place), ("https://hlavny.example", False, False))
+
+    def test_a_wrong_website_goes_without_a_warning(self):
+        """The link led to somebody else, which says nothing about whether the place still exists."""
+        place = self.map[WRONG_WEBSITE]
+        self.assertFalse({"website", "hours", "web_dead"} & set(place), place)
+
+    def test_places_that_somebody_marked_as_closed_go(self):
+        """Opening hours "off" or "closed" in OpenStreetMap mean that the shop has ended."""
+        self.not_on_map(*SAID_CLOSED)
+
+    def test_places_whose_building_is_gone(self):
+        """OpenStreetMap keeps the shop tag on the outline of a demolished building."""
+        self.not_on_map(DEMOLISHED)
+
+    def test_fruit_and_fruit_wine_are_not_the_same(self):
+        """Cherries are fruit; somebody who looks for fruit does not want fruit wine or vinegar."""
+        self.assertEqual(self.map[CHERRIES]["buy"], ["ovocie"])
+        self.assertEqual(self.map[FRUIT_WINE]["buy"], ["vino"])
+
+    def test_a_check_can_take_any_place_off(self):
+        """A market with second-hand furniture."""
+        self.not_on_map(FURNITURE)
+
+    def test_places_added_by_hand(self):
+        """From the producer's own website or the food register, unless OpenStreetMap has the place by now."""
+        web, machine = self.map["web-farma-u-nas"], self.map["svps-1"]
+        self.assertEqual((web["source"], web["buy"], web["checked"], web["okres"]), ("web", ["syr"], "2026-12-26", "Zvolen"))
+        self.assertEqual((machine["source"], machine["buy"], machine["seen"], "checked" in machine), ("svps", ["mlieko"], "2026-12-15", False))
+        self.assertNotIn("note", web)
+        self.on_map(MAPPED_SINCE)
+        self.not_on_map("svps-2")
 
     def test_dead_websites_are_dropped_and_marked(self):
         """The card can then warn that the place may have closed."""

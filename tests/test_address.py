@@ -21,9 +21,10 @@ def read(path):
 
 
 def files_that_name_the_address():
-    """The page, the documentation and the scripts: every file that may tell someone where ALECO lives."""
-    scripts = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "scripts").glob("*.*")) if p.suffix in (".py", ".sh")]
-    return ["site/index.html", "site/app.js", "README.md", "PLAN.md", "DATA_INVENTORY.md", *scripts]
+    """Every page, the documentation and the scripts: all files that may tell someone where ALECO lives."""
+    scripts = [p for p in sorted((ROOT / "scripts").glob("*.*")) if p.suffix in (".py", ".sh")]
+    pages = [p for p in sorted((ROOT / "site").rglob("*.*")) if p.suffix in (".html", ".js", ".css", ".xml") and "vendor" not in p.parts]
+    return [*(p.relative_to(ROOT).as_posix() for p in pages + scripts), "README.md", "PLAN.md", "DATA_INVENTORY.md"]
 
 
 class AddressTest(unittest.TestCase):
@@ -40,6 +41,12 @@ class AddressTest(unittest.TestCase):
     def test_link_previews_load_the_picture_from_the_live_site(self):
         """They load the picture from og:image, which must be a full address."""
         self.assertIn(f'<meta property="og:image" content="{SITE}og.png">', read("site/index.html"))
+
+    def test_the_farmers_page_and_the_printed_sign_give_the_live_site(self):
+        """People type the address on the sign by hand, so it stands there without https:// and without the last slash."""
+        page = read("site/pre-farmarov/index.html")
+        self.assertIn(f'<link rel="canonical" href="{SITE}pre-farmarov/">', page)
+        self.assertIn(f'<p class="sign-address">{SITE.removeprefix("https://").rstrip("/")}</p>', page)
 
     def test_no_file_gives_another_address(self):
         """Any other owner in a github.io or github.com address of ALECO is listed with its file and line."""

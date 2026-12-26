@@ -9,7 +9,10 @@ A free, open-source map of farms, salaše, bakeries, milk vending machines, mark
 - `site/data/obce.json`: all ~2,900 municipalities with their centre, so the search box can find any village or town, also one with nothing on the map. Loaded only when someone uses the search.
 - `site/data/kraje.geojson`: region outlines. Still generated, but the page no longer loads them since the location search replaced the region filter.
 - `site/fonts/`, `site/vendor/maplibre-gl-4.7.1/`: fonts and the map library, served from the site itself so visitors' browsers only contact OpenFreeMap (for map tiles), GoatCounter (anonymous visit counts, see below) and, for typed addresses, Photon. MapLibre came from the npm package, checked against its published sha512.
-- `site/hours.js` reads opening hours, `site/round.js` puts a shopping trip in order and builds its route links, `site/sw.js` keeps a copy for weak signal. The first two know nothing about the page, so the tests can run them on their own.
+- `site/hours.js` reads opening hours, `site/round.js` puts a shopping trip in order and builds its route links, `site/sw.js` keeps a copy for weak signal, `site/contact.js` holds the operator's name and e-mail. The first two know nothing about the page, so the tests can run them on their own.
+- `site/okres/`, `site/produkt/`, `site/sitemap.xml`: a page for every district and product, written by `scripts/build_pages.py`. Never edit them by hand.
+- `site/pre-farmarov/`: the page for farmers and producers. `site/pages.css` holds the look of all these pages.
+- `site/data/moved.json`: places that got a new number in OpenStreetMap (old number → new number), so that shared links and printed signs keep working.
 - `scripts/`: the data pipeline. See `DATA_INVENTORY.md` for sources and `PLAN.md` for decisions.
 
 ## What is on the map
@@ -18,9 +21,12 @@ A free, open-source map of farms, salaše, bakeries, milk vending machines, mark
 |---|---|---|
 | OpenStreetMap (Geofabrik extract) | Farm shops, salaše, wineries, beekeepers, milk/egg vending machines, markets, bakeries, organic and cheese shops | Chains, supermarkets and generic butchers/greengrocers are left out |
 | EU organic certificates (TRACES) | Certified producers whose certificate lists food for people, with their products | The certificate PDF gives the product list and, for some control bodies, the farm address |
+| Producers' own websites | What they sell, how and when, and a few farms that no other source has | Read by hand, each fact with its link and date (`data/checks/`) |
 | GeoNames | Village and postcode coordinates for offline geocoding | Street addresses go to Nominatim (1 request/s, cached) |
 
 Every place gets its kraj, okres and obec from OSM boundary polygons, offline.
+
+Some things in OpenStreetMap only look like a seller and stay out: mountain huts, shelters and signposts called "salaš", places whose own opening hours say "closed", and entries whose building was demolished. `data/out/report.md` counts every such decision.
 
 **Navigovať** sends Google Maps the map point for places from OpenStreetMap and for certified producers whose house is among OpenStreetMap's house numbers (`scripts/osm_addresses.py` and `scripts/address_points.py`). For the rest, whose pin is only a street or the village centre, it sends the full certificate address ("Okružná 11, 990 01 Veľký Krtíš"). A street or house only counts inside the town and region the certificate names. Places whose website stopped working carry `web_dead` and their card warns that they may have closed.
 
@@ -41,10 +47,18 @@ Under *Všetko* around a town, bakeries and plain markets ("Trh Brezno") come af
 
 **Weak signal.** `site/sw.js` keeps the page and the list in the visitor's browser. Fresh files always come first; the copy is used when the network fails or takes longer than four seconds. To switch it off for everyone, publish a `sw.js` that contains only `self.registration.unregister()`; deleting the file is not enough.
 
+## Pages for search engines and for farmers
+
+**Districts and products.** `scripts/build_pages.py` writes a page for every district with at least five places (`okres/pezinok/`), one for every product (`produkt/syry/`), two lists of them and `sitemap.xml`. They are plain Slovak pages with a small drawn map, need no JavaScript and link to the map with the right search. Phone numbers are left out on purpose, so that search engines do not collect them. The refresh rebuilds them; after a change of a text or of `pages.css`, run the script yourself, otherwise a test fails.
+
+**Farmers and producers** (`pre-farmarov/`, linked from every place card). They look up their place, see what the map says about it and get a prepared e-mail: the facts are right, correct them, take us off, or add us. Nothing is sent by itself. They can also print a small sign with a QR code that opens their place on the map.
+
+> **The address is printed on those signs.** If the site ever moves, the old address must keep forwarding to the new one.
+
 ## Languages and legal
 
 - **Slovak and English.** Slovak and Czech browsers get Slovak, everyone else English; the *SK | EN* switch (or `?lang=`) changes it and keeps the search. Slovak page texts are written in `index.html`; English ones and all texts built in code are in `STR` in `app.js`.
-- **Privacy notice** (*Súkromie a podmienky*): what is published and why (legitimate interest, Art. 6(1)(f) GDPR), the sources, how to ask for correction or removal, the complaint authority, and what GitHub Pages, OpenFreeMap and GoatCounter see. The operator line comes from `OPERATOR` in `app.js` (empty shows only the e-mail).
+- **Privacy notice** (*Súkromie a podmienky*): what is published and why (legitimate interest, Art. 6(1)(f) GDPR), the sources, how to ask for correction or removal, the complaint authority, and what GitHub Pages, OpenFreeMap and GoatCounter see. The operator line comes from `OPERATOR` in `site/contact.js` (empty shows only the e-mail). The copy for weak signal needs no consent banner; the reason stands at the top of `site/sw.js`.
 - **Disclaimer:** data from public sources can be out of date; the BIO stamp means a certificate in the EU register, and ALECO certifies nothing. The stamp is our own sign, not the EU organic logo.
 
 ## Visit counts
@@ -63,6 +77,8 @@ Anonymous counts go to GoatCounter at <https://aleco-sk.goatcounter.com>: no coo
 | `moja-poloha` | the location button was used |
 | `odkaz/hladanie`, `odkaz/miesto`, `odkaz/okruh` | someone arrived through a shared link |
 | `napisat-email` | the e-mail button in the add/fix dialog |
+| `adresa`, `jazyk/<sk or en>` | an address was searched (never which one), the language was switched |
+| `farmari/miesto`, `farmari/sedi`, `farmari/oprava`, `farmari/odstranit`, `farmari/nove`, `farmari/cedulka` | the farmers' page: a place chosen, an e-mail opened (right, correct, remove, add), the sign printed |
 
 ## Update the data
 
@@ -70,7 +86,7 @@ Anonymous counts go to GoatCounter at <https://aleco-sk.goatcounter.com>: no coo
 python3 scripts/refresh.py
 ```
 
-One command, about five minutes (the very first run also downloads some 1,300 certificates, one per second). It fetches the newest OpenStreetMap extract, village names and EU certificates, rebuilds the map, tests the websites and runs all tests. Do it once a month, so that renewed certificates come back and closed places go.
+One command, about five minutes (the very first run also downloads some 1,300 certificates, one per second). It fetches the newest OpenStreetMap extract, village names and EU certificates, rebuilds the map and the district and product pages, tests the websites and runs all tests. Do it once a month, so that renewed certificates come back and closed places go.
 
 It **stops and puts the old map back** when a step fails, a test fails or the result looks wrong: 5% more or fewer places, 15% more or fewer BIO badges, a phone number, opening hours, website or product list lost at more than 15% of the places, a hand-checked place missing, or a district that lost most of its places. The refused files stay in `data/out/refused`. What changed is in `data/out/refresh.md`: read it before you publish.
 
@@ -97,12 +113,18 @@ python3 scripts/read_websites.py fetch    # save the pages of the websites on th
 python3 scripts/read_websites.py short 1 8           # their short text for reading, part 1 of 8
 python3 scripts/read_websites.py accept < x.jsonl    # let a note through only if its quote and phone stand on the page
 python3 scripts/check_websites.py         # test every website on the map; dead and parked links are dropped
-python3 scripts/checks.py set < x.jsonl   # record decisions: sells / wholesale / closed / duplicate / not_local / unclear
+python3 scripts/checks.py set < x.jsonl   # record decisions: sells / wholesale / closed / duplicate / not_local / chain / unclear
 python3 scripts/call_list.py              # who still needs a phone call (private: data/out/call_list.csv)
 python3 scripts/build_seed.py             # rebuild the map with everything applied
 ```
 
-Any place on the map can be checked, OSM shops and markets too: `checks.py set` adds the row when the id is not in the file yet. The product words in `how` ("mlieko, syry, vajcia") also decide what the place is listed under in "Čo chcete kúpiť?". On the map, "sells" adds a "Predaj" line with the date it was verified and an "overené" mark in the list. `wholesale`, `closed`, `duplicate` and `not_local` take the place off the map. OSM places last edited by a person five or more years ago say so in their detail card. The date ignores bots and mass edits (`scripts/osm_meta.py`): in May 2026 a bot changed every http:// website to https://, which made Farma Tuška (surveyed in 2015, closed since) look freshly checked. `osm_meta.py` also drops places deleted or retagged in OSM since the extract and lists open OSM notes that say a place closed; those notes are hints to check by hand, since many are about a neighbouring shop.
+Any place on the map can be checked, OSM shops and markets too: `checks.py set` adds the row when the id is not in the file yet. The product words in `how` ("mlieko, syry, vajcia") also decide what the place is listed under in "Čo chcete kúpiť?". On the map, "sells" adds a "Predaj" line with the date it was verified and an "overené" mark in the list. `wholesale`, `closed`, `duplicate`, `not_local` and `chain` take the place off the map. A website, phone number or opening hours written here fill a gap; for a place that sells, and always for a website, they also replace what the map had. A `-` takes a wrong one away.
+
+**Places no other source has** stand in `data/checks/added_places.csv`, one row each with the link, the date and the exact position. A row is skipped as soon as the same place appears in OpenStreetMap or in the organic register.
+
+**Websites.** `check_websites.py` drops a link only with proof: the domain does not exist, the page is gone, or somebody else has it now (a parked domain, a casino). When a website does not answer, it asks the [Internet Archive](https://web.archive.org/) when it was last alive and keeps the link, because some hosting companies refuse automatic visitors although people can open the page.
+
+**Old entries.** OSM places last edited by a person five or more years ago say so in their detail card. The date ignores bots and mass edits (`scripts/osm_meta.py`): in May 2026 a bot changed every http:// website to https://, which made the Bratislava shop of Farma Tuška (surveyed in 2015, closed since) look freshly checked. `osm_meta.py` also drops places deleted or retagged in OSM since the extract and lists open OSM notes that say a place closed; those notes are hints to check by hand, since many are about a neighbouring shop.
 
 **Register of the food inspectors.** The veterinary and food administration publishes every registered establishment of a company and the reports of its inspections at [svps.sk](https://svps.sk/uradne-kontroly/). `scripts/food_register.py` asks it about farming and food companies (never private persons, about one question in two seconds, continues where it stopped) and lists their shops and vending machines with the date of the last inspection:
 
@@ -142,7 +164,7 @@ python3 -m http.server 8823 --directory site
 python3 -m unittest discover tests
 ```
 
-They take a few seconds and need nothing installed; with [Node](https://nodejs.org/) they also run the page's own tests (`tests/*.test.mjs`: opening hours, shopping trip, weak signal).
+They take a few seconds and need nothing installed; with [Node](https://nodejs.org/) they also run the page's own tests (`tests/*.test.mjs`: opening hours, shopping trip, weak signal, farmers' page).
 
 | File | Checks |
 |---|---|
@@ -152,10 +174,13 @@ They take a few seconds and need nothing installed; with [Node](https://nodejs.o
 | `test_traces_details.py` | organic certificates: every product is read, page headings are not |
 | `test_food_register.py` | the food inspectors' register: which companies are asked, what counts as a shop |
 | `test_read_websites.py` | notes from websites get through only with a quote that stands on the page |
-| `test_page.py` | the parts of the page fit together: texts in both languages, colours for day and night, files |
+| `test_check_websites.py` | which websites count as dead, and which only do not answer us |
+| `test_checks.py` | what may be written into the hand checks |
+| `test_page.py` | the parts of the page fit together: texts in both languages, colours for day and night, files, every link between the pages |
+| `test_build_pages.py` | the district and product pages: the right places, the right words, and that the published ones are up to date |
 | `test_address.py` | every file gives the site's current address |
 
-If the site's address changes again, change it in `tests/test_address.py` first; the failing test then lists every place to correct. Redraw the preview image afterwards, because the address is written on it.
+If the site's address changes again, change it in `tests/test_address.py` first; the failing test then lists every place to correct. Redraw the preview image afterwards, because the address is written on it, and keep the old address forwarding, because farmers have it on printed signs.
 
 ## Data rules
 
@@ -170,3 +195,4 @@ If the site's address changes again, change it in `tests/test_address.py` first;
 - Data in `site/data/`: ODbL 1.0, because it contains OpenStreetMap data (© OpenStreetMap contributors). Organic certificates: EU TRACES public directory, European Commission. Coordinates partly from GeoNames (CC BY 4.0).
 - Fonts: Alegreya Sans and Vollkorn, SIL Open Font License 1.1 (`site/fonts/OFL-*.txt`).
 - MapLibre GL JS 4.7.1: BSD 3-Clause (`site/vendor/maplibre-gl-4.7.1/LICENSE.txt`).
+- QR Code Generator 1.4.4 by Kazuhiko Arase: MIT (`site/vendor/qrcode-generator-1.4.4/LICENSE.txt`).

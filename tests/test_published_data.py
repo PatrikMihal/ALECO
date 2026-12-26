@@ -5,11 +5,15 @@ Run: python3 -m unittest discover tests
 import csv
 import json
 import re
+import sys
 import unittest
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import checks  # noqa: E402
+
 CHAINS = ["coop", "jednota", "lidl", "kaufland", "billa", "tesco", "penam", "fornetti", "lipóti", "minit", "môj obchod", "pek-snack",
           "střelná", "crocus", "anker", "milk-agro", "topec"]
 COMPANY_FORM = re.compile(r"s\. ?r\. ?o|spol|a\. ?s\.|družstv|v\. ?o\. ?s|k\. ?s\.|o\. ?z\.|n\. ?o\.|z\. ?s\.|\bsro\b|\bspp\b", re.I)
@@ -79,8 +83,30 @@ class PublishedDataTest(unittest.TestCase):
         """Company numbers, notes and other working fields stay out of the public files."""
         allowed = {"id", "name", "category", "label", "bio", "address", "postcode", "city", "hours", "phone", "website", "products", "premises",
                    "precision", "source", "osm_edited", "cert", "cert_expires", "obec", "okres", "kraj", "kraj_id", "checked", "how", "web_dead",
-                   "buy", "approx"}
+                   "buy", "approx", "seen"}
         self.assertEqual({k for p in self.places for k in p} - allowed, set())
+
+    def test_places_added_by_hand_are_complete(self):
+        """data/checks/added_places.csv: each row says what it is, where it stands, how they sell and where we read it."""
+        with open(ROOT / "data/checks/added_places.csv", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        for r in rows:
+            self.assertIn(r["source"], ("web", "svps"), r["id"])
+            self.assertTrue(r["id"].startswith(r["source"] + "-"), r["id"])
+            self.assertTrue(all(r[k] for k in ("name", "category", "obec", "lat", "lon", "precision", "source_url")), r["id"])
+            self.assertTrue(16.8 < float(r["lon"]) < 22.6 and 47.7 < float(r["lat"]) < 49.65, r["id"])
+            self.assertTrue(r["checked"] and r["how"] if r["source"] == "web" else r["seen"], r["id"])
+            self.assertTrue(not r["hours"] or checks.HOURS.fullmatch(r["hours"]), r["id"])
+
+    def test_old_links_lead_to_places_on_the_map(self):
+        """site/data/moved.json: numbers that are gone, and where the place is now."""
+        moved, ids = json.loads((ROOT / "site/data/moved.json").read_text(encoding="utf-8")), {p["id"] for p in self.places}
+        self.assertEqual({old: new for old, new in moved.items() if old in ids or new not in ids}, {})
+
+    def test_every_source_is_explained(self):
+        """The card names where a place comes from: OpenStreetMap, the organic register, the producer's own website or the food register."""
+        self.assertEqual({p["source"] for p in self.places} - set(re.findall(r'source === "(\w+)"', self.app)), set())
 
     def test_the_csv_lists_the_same_places(self):
         """Two files, one truth."""

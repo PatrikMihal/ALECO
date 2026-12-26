@@ -10,25 +10,30 @@ what the place says; accept() lets a line through only when its quote and phone 
 
 One request per second and website, eight websites side by side. Facebook and Instagram pages are skipped: they need a login.
 """
+import collections
 import concurrent.futures as cf
 import csv
 import html
 import json
 import re
+import ssl
 import sys
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from build_seed import BUY_RX  # noqa: E402  (the words behind the map's "what do you want to buy?")
 from check_websites import fetch, norm_url  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "data/raw/web"
 ROBOT = "open-local-food-map"
+WHOLE_PAGE = 3_000_000  # bytes; shop systems put a few hundred kilobytes of styles before the text
 SOCIAL = re.compile(r"(facebook|instagram|fb|tiktok|youtube|google)\.(com|me|sk)$")
 # links worth following, by their address or text (without diacritics)
 ABOUT_SELLING = re.compile(r"kontakt|contact|predaj|e-?shop|obchod|otvarac|hodiny|produkt|vyrobk|ponuk|cennik|kupit|kupte|odber|vinotek|"
@@ -73,6 +78,17 @@ def links(base, body):
     return sorted(found, key=lambda u: (-found[u], len(u)))
 
 
+def read_page(url):
+    """Final address and source of a page; a wrong certificate does not matter for reading what everybody can see."""
+    try:
+        _, final, body = fetch(url, limit=WHOLE_PAGE)
+    except (ssl.SSLError, urllib.error.URLError) as e:
+        if "certificate" not in str(e).lower():
+            raise
+        _, final, body = fetch(url, insecure=True, limit=WHOLE_PAGE)
+    return final, body
+
+
 def allowed(base):
     """What robots.txt says about our robot: a function that answers for one address."""
     robots = urllib.robotparser.RobotFileParser()
@@ -90,7 +106,7 @@ def read_site(url, pages=5):
     if not may(url):
         return []
     time.sleep(1)
-    _, final, body = fetch(url)
+    final, body = read_page(url)
     out, seen = [], set()
     for link in [final, *links(final, body)]:
         if len(out) == pages:
@@ -101,7 +117,7 @@ def read_site(url, pages=5):
         if link != final:
             time.sleep(1)
             try:
-                _, _, body = fetch(link)
+                _, body = read_page(link)
             except Exception:  # noqa: BLE001  (a broken link on their site)
                 continue
         title = re.search(r"(?is)<title[^>]*>(.*?)</title>", body)
@@ -125,7 +141,7 @@ def short(pages, limit=2600):
 
 
 def doubts(note, pages):
-    """Reasons not to believe a note: its quote or its phone number is not on the saved pages."""
+    """Reasons not to believe a note: its quote, phone number, a time of day or a kind of product is not on the saved pages."""
     squeeze = lambda s: re.sub(r"\s+", " ", s or "").strip().casefold()  # noqa: E731
     text = squeeze(" ".join(p["text"] for p in pages))
     digits = re.sub(r"\D", "", text)
@@ -136,6 +152,14 @@ def doubts(note, pages):
     phone = re.sub(r"\D", "", note.get("phone") or "")
     if phone and phone[-9:] not in digits:
         out.append("the phone number is not on the page")
+    for hour, minute in dict.fromkeys(re.findall(r"(\d\d):(\d\d)", note.get("hours") or "")):
+        # 08:30 is also written 8:30, 8.30, 8,30 or 8 30; 08:00 also 8 h, 8 hod, 8-12 or "od 8 do 12"
+        full = rf"(?<!\d)0?{int(hour)}\s?[:.,h ]\s?{minute}(?!\d)"
+        short_form = rf"|(?<!\d)0?{int(hour)}\s?(?:h|hod|-|–|—|do\b)|(?:-|–|—|\bod|\bdo)\s?0?{int(hour)}(?!\d)" if minute == "00" else ""
+        if not re.search(full + short_form, text) and f"{hour}:{minute}" != "24:00":
+            out.append(f"{hour}:{minute} is not on the page")
+    offer, plain = fold(note.get("how")), fold(text)
+    out += [f"no word about {group} on the page" for group, (words, _) in BUY_RX.items() if words.search(offer) and not words.search(plain)]
     return out
 
 
@@ -148,19 +172,29 @@ def todo():
             and not SOCIAL.search(urllib.parse.urlsplit(norm_url(p["website"])).netloc)]
 
 
-def save(place):
-    """Read one place's website and keep the text."""
-    target = WEB / f"{place['id']}.json"
-    if target.exists():
-        return "had"
+def save_site(url, places):
+    """Read one website and keep its text for every place that uses it; what happened, once per place."""
     try:
-        pages = read_site(norm_url(place["website"]))
+        pages = read_site(url)
     except Exception as e:  # noqa: BLE001
-        print(f"  {place['name']}: {place['website']}: {str(e)[:80]}", flush=True)
-        return "failed"
-    keep = {k: place.get(k, "") for k in ("id", "name", "obec", "category", "label", "website", "phone", "hours", "products")}
-    target.write_text(json.dumps({**keep, "pages": pages}, ensure_ascii=False), encoding="utf-8")
-    return "read" if any(p["text"] for p in pages) else "empty"
+        print(f"  {places[0]['name']}: {url}: {str(e)[:80]}", flush=True)
+        return ["failed"] * len(places)
+    for place in places:
+        keep = {k: place.get(k, "") for k in ("id", "name", "obec", "category", "label", "website", "phone", "hours", "products")}
+        (WEB / f"{place['id']}.json").write_text(json.dumps({**keep, "pages": pages}, ensure_ascii=False), encoding="utf-8")
+    return ["read" if any(p["text"] for p in pages) else "empty"] * len(places)
+
+
+def save_all(places):
+    """Read the websites of all places not saved yet: eight hosts side by side, but one host only page after page. Counts the results."""
+    hosts = {}
+    for p in places:
+        if not (WEB / f"{p['id']}.json").exists():
+            url = norm_url(p["website"])
+            hosts.setdefault(urllib.parse.urlsplit(url).netloc.removeprefix("www."), {}).setdefault(url, []).append(p)
+    with cf.ThreadPoolExecutor(8) as ex:
+        results = ex.map(lambda sites: [r for url, users in sites.items() for r in save_site(url, users)], hosts.values())
+        return dict(collections.Counter(r for host in results for r in host))
 
 
 def main(what, *args):
@@ -168,9 +202,7 @@ def main(what, *args):
     WEB.mkdir(parents=True, exist_ok=True)
     if what == "fetch":
         places = todo()
-        with cf.ThreadPoolExecutor(8) as ex:
-            results = list(ex.map(save, places))
-        print(f"{len(places)} websites:", {r: results.count(r) for r in sorted(set(results))})
+        print(f"{len(places)} places:", save_all(places))
     elif what == "short":
         part, parts = map(int, args)
         saved = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(WEB.glob("*.json"))]

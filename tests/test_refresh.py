@@ -23,7 +23,7 @@ def places(n=200, bio=40, phones=100, verified=3, district="Zvolen"):
 def write(root, items):
     """Put a made-up map where the site keeps its data."""
     (root / "site/data").mkdir(parents=True, exist_ok=True)
-    (root / "site/data/places.geojson").write_text(json.dumps({"features": [{"properties": p} for p in items]}))
+    (root / "site/data/places.geojson").write_text(json.dumps({"features": [{"properties": p, "geometry": {"coordinates": [18, 48]}} for p in items]}))
 
 
 def read(root):
@@ -66,6 +66,46 @@ class StopTest(unittest.TestCase):
         self.assertIn("Snina", " ".join(refresh.problems(old, old[:402])))
 
 
+class OrderTest(unittest.TestCase):
+    """The steps come in the right order."""
+
+    def test_the_pages_are_written_from_the_finished_data(self):
+        """After the last build of the map and before the tests, which compare the two; the same when nothing is downloaded."""
+        for offline in (False, True):
+            names = [[" ".join(command) for command in stage] for stage in refresh.stages(offline)]
+            at = {name: [i for i, stage in enumerate(names) if any(name in command for command in stage)] for name in ("build_seed", "build_pages", "discover")}
+            self.assertEqual(len(at["build_pages"]), 1)
+            self.assertLess(at["build_seed"][-1], at["build_pages"][0])
+            self.assertLess(at["build_pages"][0], at["discover"][0])
+
+
+class MovedTest(unittest.TestCase):
+    """Links that people have shared or printed keep working when a mapper redraws a place and it gets a new number."""
+
+    @staticmethod
+    def at(place, name="Pekáreň Vzor", lon=18.0, lat=48.0):
+        """A place on the map as it stands in the data."""
+        return {"properties": {"id": place, "name": name}, "geometry": {"coordinates": [lon, lat]}}
+
+    def test_the_same_place_under_a_new_number(self):
+        """The same name, sixty metres on; capitals and accents do not matter."""
+        self.assertEqual(refresh.moved([self.at("osm-w1")], [self.at("osm-n2", "PEKAREŇ VZOR", 18.0008)], {}), {"osm-w1": "osm-n2"})
+
+    def test_another_shop_of_the_same_name_is_not_it(self):
+        """Two kilometres on, or a different name next door."""
+        self.assertEqual(refresh.moved([self.at("osm-w1")], [self.at("osm-n2", lon=18.03), self.at("osm-n3", "Iná pekáreň")], {}), {})
+
+    def test_the_nearest_one_is_taken(self):
+        """Two of the same name near by."""
+        self.assertEqual(refresh.moved([self.at("osm-w1")], [self.at("osm-n2", lon=18.002), self.at("osm-n3", lon=18.0001)], {}), {"osm-w1": "osm-n3"})
+
+    def test_older_moves_are_kept_and_followed(self):
+        """w1 became n2 in spring and n2 becomes n3 now; w5 led to a place that has gone for good."""
+        new = [self.at("osm-n3"), self.at("osm-n9", "Farma")]
+        self.assertEqual(refresh.moved([self.at("osm-n2"), self.at("osm-n9", "Farma")], new, {"osm-w1": "osm-n2", "osm-w5": "osm-n6", "osm-w7": "osm-n9"}),
+                         {"osm-w1": "osm-n3", "osm-n2": "osm-n3", "osm-w7": "osm-n9"})
+
+
 class RunTest(unittest.TestCase):
     """What happens to the public files."""
 
@@ -77,7 +117,7 @@ class RunTest(unittest.TestCase):
             stages = [[[sys.executable, "-c", code] for code in stage] for stage in stages]
             return refresh.run(stages, root, **options), read(root), said.getvalue()
 
-    MAKE = "import json,pathlib; pathlib.Path('site/data/places.geojson').write_text(json.dumps({{'features': [{{'properties': {{'id': f'osm-n{{i}}', " \
+    MAKE = "import json,pathlib; pathlib.Path('site/data/places.geojson').write_text(json.dumps({{'features': [{{'geometry': {{'coordinates': [18, 48]}}, 'properties': {{'id': f'osm-n{{i}}', " \
            "'name': f'Farma {{i}}', 'category': 'farm', 'okres': 'Zvolen' if i % 2 else 'Nitra', 'bio': i < 40, 'phone': '1' if i < 100 else '', " \
            "'checked': 'x' if i < 3 else ''}}}} for i in range({n})]}}))"
 
@@ -107,6 +147,35 @@ class RunTest(unittest.TestCase):
         self.assertFalse(done)
         self.assertEqual(len(shown), 200)
         self.assertIn("no connection", said)
+
+    def test_pages_and_single_files_are_put_back_too(self):
+        """The district pages and the site map belong to the data they were written from."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(folder)
+            write(root, places())
+            (root / "site/okres/levice").mkdir(parents=True)
+            old = {"site/okres/levice/index.html": "old page", "site/sitemap.xml": "old map"}
+            for path, text in old.items():
+                (root / path).write_text(text)
+            broken = "import pathlib,sys; pathlib.Path('site/okres/levice/index.html').write_text('new'); pathlib.Path('site/sitemap.xml').write_text('new'); sys.exit(1)"
+            self.assertFalse(refresh.run([[[sys.executable, "-c", broken]]], root))
+            self.assertEqual({path: (root / path).read_text() for path in old}, old)
+
+    def test_putting_back_touches_only_what_changed(self):
+        """Files that are deleted and written again come back from iCloud as copies ("places 2.csv") beside the published ones."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(folder)
+            write(root, places())
+            page, extra = root / "site/okres/zvolen/index.html", root / "site/okres/nitra/index.html"
+            page.parent.mkdir(parents=True)
+            page.write_text("Zvolen")
+            on_disk = page.stat().st_ino  # a file that was deleted and written again gets a new number
+            breaks = "import pathlib,sys; p = pathlib.Path('site/okres/nitra'); p.mkdir(); (p / 'index.html').write_text('new'); " \
+                     "pathlib.Path('site/data/places.geojson').write_text('broken'); sys.exit('no')"
+            self.assertFalse(refresh.run([[[sys.executable, "-c", breaks]]], root))
+            self.assertEqual(page.stat().st_ino, on_disk)
+            self.assertFalse(extra.exists())
+            self.assertEqual(len(read(root)), 200)
 
     def test_a_failed_test_run_also_says_what_is_odd(self):
         """The last step is the tests; their output alone does not tell which places are missing."""
