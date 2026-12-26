@@ -3,7 +3,7 @@
 (() => {
   "use strict";
 
-  const { AlecoHours, AlecoRound } = globalThis;  // hours.js, round.js and contact.js, loaded before this file
+  const { AlecoHours, AlecoRound, AlecoSearch } = globalThis;  // hours.js, round.js, search.js and contact.js, loaded before this file
   const { OPERATOR, CONTACT, mailto } = globalThis.AlecoContact;
 
   /* Colours belong to place groups, so the map stays readable with a dozen place types. The legend sits on the map.
@@ -110,17 +110,19 @@
       more: (a, b) => `Zobraziť ďalšie (${a} z ${b})`,
       stampRing: "EKOLOGICKÁ VÝROBA · REGISTER EÚ ·", stampAria: (c) => `Certifikát ekologickej výroby ${c} v registri EÚ`,
       approxVillage: "poloha na mape je stred obce, nie presná adresa", approxPostcode: "poloha na mape je len približná (podľa PSČ)",
+      approxStreet: "presné miesto na ulici nepoznáme",
       region: (k) => `${k} kraj`, okres: (o) => `okres ${o}`,
       fWhere: "Kde", fDistance: "Vzdialenosť", fSales: "Predaj", fCert: "Certifikát BIO", fCertProducts: "Certifikované produkty",
       fOldCertProducts: "Produkty podľa certifikátu", fOffer: "Ponuka", fPremises: "Prevádzky", fHours: "Hodiny", fPhone: "Telefón", fWeb: "Web",
       distance: (d, loc) => `${d} od ${STR.sk.from(loc)}`,
-      checkedOn: (date) => `Overené ${date} na ich stránke`,
+      checkedOn: (date) => `Overené ${date} na webe`, seenOn: (date) => `Posledná úradná kontrola ${date}`,
       certExpired: (link, date) => `${link} platil do ${date}. Novší sme zatiaľ nenačítali.`,
       noContactOsm: "Kontakt ani otváracie hodiny zatiaľ nepoznáme.", noContact: "Kontakt zatiaľ nepoznáme.",
       certNoSale: "Z certifikátu nevieme, či predávajú aj priamo, preto si to pred návštevou overte.",
       webDead: "Ich webová stránka už nefunguje, miesto mohlo zaniknúť. Pred cestou si to overte.",
       stale: (y) => `Údaje v OpenStreetMap sú naposledy upravené v roku ${y}, pred cestou si overte, či miesto ešte funguje.`,
       source: "Zdroj", and: "a", register: "EÚ register ekologických certifikátov", registerTraces: "EÚ register ekologických certifikátov (TRACES)",
+      registerFood: "register prevádzok Štátnej veterinárnej a potravinovej správy SR",
       editOsm: "Mapujete v OpenStreetMap?", editOsmLink: "Upravte miesto tam",
       ownWeb: "ich vlastná webová stránka", mine: "Toto je vaše miesto? Skontrolujte údaje",
       gone: "Miesto z tohto odkazu už na mape nie je. Možno zaniklo alebo prestalo predávať.",
@@ -186,17 +188,19 @@
       more: (a, b) => `Show more (${a} of ${b})`,
       stampRing: "CERTIFIED ORGANIC · EU REGISTER ·", stampAria: (c) => `Organic certificate ${c} in the EU register`,
       approxVillage: "the pin is the village centre, not the exact address", approxPostcode: "the pin is only approximate (by postcode)",
+      approxStreet: "we don't know the exact spot on the street",
       region: (k) => `${KRAJ_EN[k] || k} region`, okres: (o) => `${o} district`,
       fWhere: "Where", fDistance: "Distance", fSales: "How they sell", fCert: "Organic certificate", fCertProducts: "Certified products",
       fOldCertProducts: "Products on the certificate", fOffer: "Offer", fPremises: "Premises", fHours: "Opening hours", fPhone: "Phone", fWeb: "Website",
       distance: (d, loc) => `${d} from ${STR.en.from(loc)}`,
-      checkedOn: (date) => `Checked ${date} on their website`,
+      checkedOn: (date) => `Checked ${date} on the web`, seenOn: (date) => `Last official inspection ${date}`,
       certExpired: (link, date) => `${link} was valid until ${date}. We haven't loaded a newer one yet.`,
       noContactOsm: "We don't know their contact details or opening hours yet.", noContact: "We don't know their contact details yet.",
       certNoSale: "The certificate doesn't say whether they also sell directly, so check before you go.",
       webDead: "Their website no longer works, so the place may have closed. Check before you go.",
       stale: (y) => `The OpenStreetMap data was last edited in ${y}; check that the place is still open before you go.`,
       source: "Source", and: "and", register: "the EU register of organic certificates", registerTraces: "EU register of organic certificates (TRACES)",
+      registerFood: "the register of the State Veterinary and Food Administration",
       editOsm: "Do you map in OpenStreetMap?", editOsmLink: "Edit the place there",
       ownWeb: "their own website", mine: "Is this your place? Check the data (in Slovak)",
       gone: "The place in this link is no longer on the map. It may have closed or stopped selling.",
@@ -244,7 +248,7 @@
         roundTitle: "Shopping trip",
         byDistrict: "Places by district and product (in Slovak)", forFarmers: "For farmers and producers (in Slovak)",
         addBtn: "Missing a place, or something wrong?", aboutBtn: "Where the data comes from", privacyBtn: "Privacy and terms",
-        footSmall: `An open project with no ads, no commission and no cookies. Data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL), the <a href="https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/index">EU register of organic certificates</a> and <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).`,
+        footSmall: `An open project with no ads, no commission and no cookies. Data: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL), the <a href="https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/index">EU register of organic certificates</a>, the <a href="https://svps.sk/">register of the Slovak State Veterinary and Food Administration</a> and <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).`,
         map: "Map", legend: "Colours of the points on the map",
         addTitle: "Add, fix or remove a place",
         add1: "Do you sell food you make yourself, or is a place you know missing? Send us its name, village or town, what is sold and when. We'll check it and add it to the map.",
@@ -254,16 +258,17 @@
         close: "Close",
         aboutTitle: "Where the data comes from",
         about1: "<strong>Shops, markets, vending machines, bakeries and wineries</strong> come from OpenStreetMap, the open map anyone can edit. We leave out supermarkets, big corporations and foreign chains; local firms and farms stay, even with several shops.",
+        aboutRegister: "<strong>Some vending machines and farm shops</strong> come from the public register of the Slovak State Veterinary and Food Administration, if inspectors have been there in the last two years. The card shows the date of their visit, not its result. More shops come from the producers' own websites.",
         about2: "<strong>The BIO stamp</strong> means a valid organic certificate in the European Commission's register (TRACES). Products are listed from the certificate. We only show producers whose certificate lists food for people, such as honey, cheese, fruit or vegetables; farms that only grow grain or feed for processors are not on the map. A certificate doesn't say whether the producer also sells directly, so check before you go.",
         about3: "<strong>The location</strong> of certified producers is the address on the certificate: the premises if listed, otherwise the registered office. If the office is in a big city, we leave the producer off the map until we know where they actually farm.",
-        about4: "Individual farmers (sole traders) from the certificate register are only published with their consent.",
+        about4: "Individual farmers (sole traders) from the registers are only published with their consent.",
         about5: `The data is open (ODbL): you can reuse it freely with attribution, as a <a href="data/places.csv" download>CSV table</a> or <a href="data/places.geojson" download>GeoJSON</a>.`,
         privacyTitle: "Privacy and terms", opLabel: "Operator:", opNote: "ALECO is a non-commercial project.",
-        priv1: "<strong>Data about places.</strong> We publish the name, location, address, contact details, opening hours and offer of places that sell food straight from the producer. It comes from public sources: OpenStreetMap, the EU register of organic certificates and the sellers' own websites. Where a place is run by an individual, this is personal data. We process it on the basis of a legitimate interest in informing the public about direct food sales (Art. 6(1)(f) GDPR), and only to the extent the seller has published it. Individual farmers (sole traders) from the certificate register are only published with their consent.",
+        priv1: "<strong>Data about places.</strong> We publish the name, location, address, contact details, opening hours and offer of places that sell food straight from the producer. It comes from public sources: OpenStreetMap, the EU register of organic certificates, the register of the State Veterinary and Food Administration (companies and cooperatives only) and the sellers' own websites. Where a place is run by an individual, this is personal data. We process it on the basis of a legitimate interest in informing the public about direct food sales (Art. 6(1)(f) GDPR), and only to the extent the seller has published it. Individual farmers (sole traders) from the registers are only published with their consent.",
         priv2: `<strong>Your rights.</strong> You can ask for access to the data, for it to be corrected or erased, and object to its publication: just write to the e-mail above. We will correct or remove the data from the map and the open data without undue delay. You can also complain to the <a href="https://dataprotection.gov.sk/" target="_blank" rel="noopener">Slovak Data Protection Authority</a>.`,
         priv3: `<strong>Visitors.</strong> The site uses no cookies. Visits and what people do on the site (which towns and products they look for, which places they open or add to a shopping trip, clicks on Open now, Navigate, Call, Website, Share and the trip's route, and on the farmers' page opening a place, preparing an e-mail or printing a sign) are counted anonymously with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, which does not store IP addresses. If you switch the language, your browser remembers the choice (localStorage); it is not sent anywhere. Your browser also keeps a copy of the page and the list of places, so they work with a weak signal. The copy stays on your device and goes when you clear the site's data in your browser. If you type an address or a place that isn't a town, the text is sent to the <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> service (komoot, Germany), which looks it up in OpenStreetMap. The site is hosted by GitHub Pages (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub, USA</a>) and the base map comes from OpenFreeMap; these services technically process your IP address when the page loads. Your location, if you allow it, is only used in your browser to sort the list and the shopping trip, and never goes into links. If you open a trip in Google Maps or Mapy.com, only its stops are sent there.`,
         priv4: "<strong>Disclaimer.</strong> The data comes from public sources and may be incomplete or out of date. Check opening hours and what's on offer with the seller before you go. The BIO stamp means the producer holds a valid certificate in the EU register; ALECO does not certify anything.",
-        priv5: `<strong>Licences.</strong> Code: AGPL-3.0, <a href="https://github.com/PatrikMihal/ALECO" target="_blank" rel="noopener">GitHub</a>. Data: ODbL (© OpenStreetMap contributors), the European Commission's register of organic certificates, GeoNames (CC BY 4.0).`,
+        priv5: `<strong>Licences.</strong> Code: AGPL-3.0, <a href="https://github.com/PatrikMihal/ALECO" target="_blank" rel="noopener">GitHub</a>. Data: ODbL (© OpenStreetMap contributors), the European Commission's register of organic certificates, the register of the Slovak State Veterinary and Food Administration, GeoNames (CC BY 4.0).`,
       },
     },
   };
@@ -319,7 +324,7 @@
   /* Zoomed out to all of Slovakia, "nearest to the map centre" means nothing: checked places and places with contacts go first */
   const OVERVIEW_ZOOM = 7.5;
   const GROUP_RANK = { farms: 0, vending: 1, shops: 2, wine: 3, markets: 4, bakeries: 5 };
-  const rankOf = (p) => (p.checked ? 0 : (p.phone || p.website) && p.hours ? 1 : p.phone || p.website || p.hours ? 2 : 3) * 10
+  const rankOf = (p) => (p.checked ? 0 : ((p.phone || p.website) && p.hours) || p.seen ? 1 : p.phone || p.website || p.hours ? 2 : 3) * 10
     + (GROUP_RANK[p.group] ?? 6);
 
   /* What you can buy. The ids match BUY in scripts/build_seed.py, which tags every place with them ("buy");
@@ -346,7 +351,7 @@
     loc: null,                     // the chosen place: { name, okres, c: [lon, lat], me: true for "Moja poloha" }
     radius: 25, dist: new Map(),   // km from loc to every place, by id
     shown: PAGE, selected: null, matches: [], counts: {}, unknown: 0,
-    obce: null, suggest: [], addrPending: false,
+    obce: null, suggest: [],
   };
 
   /* ---------- map ---------- */
@@ -646,7 +651,7 @@
     const p = f.properties;
     const [lon, lat] = f.geometry.coordinates;
     const web = safeUrl(p.website);
-    const approx = p.precision === "village" ? T.approxVillage : p.precision === "postcode" ? T.approxPostcode : "";
+    const approx = { village: T.approxVillage, postcode: T.approxPostcode, street: p.source === "svps" && T.approxStreet }[p.precision] || "";
     const area = p.address && p.obec && fold(p.address).includes(fold(p.obec))
       ? (p.okres && !sameTown(p.obec, p.okres) ? T.okres(p.okres) : "") : place(p);
     const where = [p.address, area].filter(Boolean).join(", ");
@@ -655,7 +660,8 @@
     const facts = [
       where && [T.fWhere, esc(where) + (p.kraj ? `<br><span class="small">${esc(T.region(p.kraj))}</span>` : "") + (approx ? `<br><span class="small">${approx}</span>` : "")],
       state.loc && [T.fDistance, T.distance(fmtKm(state.dist.get(p.id) ?? km(state.loc.c, f.geometry.coordinates)), state.loc)],
-      p.how && [T.fSales, esc(p.how) + `<br><span class="small">${T.checkedOn(fmtDate(p.checked))}</span>`],
+      p.how && [T.fSales, esc(p.how) + [p.checked && T.checkedOn(fmtDate(p.checked)), p.seen && T.seenOn(fmtDate(p.seen))]
+        .filter(Boolean).map((line) => `<br><span class="small">${line}</span>`).join("")],
       p.bioExpired && [T.fCert, T.certExpired(certLink, fmtDate(p.cert_expires))],
       p.products && [p.bio ? T.fCertProducts : p.bioExpired ? T.fOldCertProducts : T.fOffer, esc(p.products)],
       p.premises && [T.fPremises, esc(p.premises).replace(/; /g, "<br>")],
@@ -664,9 +670,9 @@
       tel && [T.fPhone, `<a href="tel:${esc(tel)}" data-track="zavolat">${esc(p.phone)}</a>`],
       web && [T.fWeb, `<a href="${esc(web)}" target="_blank" rel="noopener" data-track="web">${esc(web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`],
     ].filter(Boolean);
-    const onlyCertificate = p.source === "traces" && !p.checked;  // it says what they make, not whether they sell it to people
+    const onlyCertificate = p.source === "traces" && !p.checked && !p.seen;  // it says what they make, not whether they sell it to people
     const edited = p.osm_edited ? +p.osm_edited.slice(0, 4) : 0;
-    const stale = edited && edited <= new Date().getFullYear() - 5 && !p.checked;  // a hand check is newer than the map's own date
+    const stale = edited && edited <= new Date().getFullYear() - 5 && !p.checked && !p.seen;  // a hand check or an inspector is newer than the map's own date
     const noContact = !p.phone && !web && !p.hours;
     const note = [
       noContact && (p.source === "osm" ? T.noContactOsm : T.noContact),
@@ -678,9 +684,14 @@
     const osmType = { n: "node", w: "way", r: "relation" }[osm[0]];
     const osmUrl = osm ? `https://www.openstreetmap.org/${osmType}/${osm.slice(1)}` : "";
     const editUrl = osm ? `https://www.openstreetmap.org/edit?${osmType}=${osm.slice(1)}` : "";
-    const source = p.source === "web" ? (web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${T.ownWeb}</a>` : T.ownWeb) : p.source === "osm"
-      ? `<a href="${osmUrl}" target="_blank" rel="noopener">OpenStreetMap</a>${p.cert ? ` ${T.and} <a href="${CERT_PDF(p.cert)}" target="_blank" rel="noopener">${T.register}</a>` : ""}`
-      : `<a href="${CERT_PDF(p.cert)}" target="_blank" rel="noopener">${T.registerTraces}</a>`;
+    // where we know the place from, each source with a link to its own page about it
+    const from = (href, text) => (href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${text}</a>` : text);
+    const source = [
+      p.source === "web" && from(web, T.ownWeb),
+      p.source === "osm" && from(osmUrl, "OpenStreetMap"),
+      p.cert && from(CERT_PDF(p.cert), p.source === "osm" ? T.register : T.registerTraces),
+      (p.source === "svps" || p.register) && from(safeUrl(p.register), T.registerFood),
+    ].filter(Boolean).join(` ${T.and} `);
 
     // what the place is listed under in "Čo chcete kúpiť?"
     const buys = (p.buy || []).map((k) => BUY_BY_ID[k]?.label).filter(Boolean);
@@ -936,6 +947,7 @@
   }
 
   /* ---------- search box: villages and towns first, then products and places by name ---------- */
+  const { looksLikeAddress, plain } = AlecoSearch;
   // ~2,900 municipalities, loaded the first time someone uses the search box
   let obceLoading = null;
   function loadObce() {
@@ -948,7 +960,7 @@
   }
 
   function findObce(q) {
-    const fq = fold(q.trim()).replace(/\s+/g, " ");
+    const fq = plain(q);
     if (!state.obce || fq.length < 3) return [];
     const exact = [], start = [], word = [];
     for (const o of state.obce) {
@@ -979,10 +991,9 @@
   }
 
   /* Addresses, streets and landmarks ("Obchodná 5, Bratislava", "Eurovea") come from OpenStreetMap through Photon
-     (komoot). It is only asked when the text looks like an address or nothing of ours matches, so a plain town
-     search never leaves the site; never with the visitor's own position. */
+     (komoot). It is only asked when the text looks like an address or nothing of ours matches (search.js decides), so
+     a plain town search never leaves the site; never with the visitor's own position. */
   const PHOTON = "https://photon.komoot.io/api/";
-  const looksLikeAddress = (fq) => /\d/.test(fq) || fq.includes(",") || /(^| )(ul|ulica|nam|namestie|cesta|trieda|nabrezie|street|square)( |\.|$)/.test(fq);
   const addrCache = new Map();
   let addrAbort = null;
   // "Eurovea, Pribinova, Bratislava", "Obchodná 5, Bratislava": name, street and number, town, without repeats
@@ -996,12 +1007,13 @@
     const key = fold(q.trim());
     if (addrCache.has(key)) return addrCache.get(key);
     addrAbort?.abort();
-    addrAbort = new AbortController();
+    const mine = addrAbort = new AbortController();
+    const patience = setTimeout(() => mine.abort(), 4000);  // weak signal: then we offer what we know ourselves
     const bias = state.loc?.me ? null : state.loc ? state.loc.c : map.getCenter().toArray();
     const url = `${PHOTON}?q=${encodeURIComponent(q.trim())}&limit=10&bbox=${SK_BOUNDS.flat().join(",")}`
       + (bias ? `&lat=${bias[1].toFixed(1)}&lon=${bias[0].toFixed(1)}` : "") + (EN ? "&lang=en" : "");
     try {
-      const r = await fetch(url, { signal: addrAbort.signal });
+      const r = await fetch(url, { signal: mine.signal });
       if (!r.ok) return [];
       const out = [];
       for (const f of (await r.json()).features || []) {
@@ -1010,30 +1022,20 @@
         const label = addrLabel(p), head = p.name || label, c = f.geometry.coordinates;
         // one landmark is often several map objects (building, entrance, bike racks): keep the first one nearby
         if (!label || out.some((a) => a.label === label || (a.head === head && km(a.c, c) < 0.5))) continue;
-        out.push({ label, head, c });
+        out.push({ label, head, c, f: fold(label) });
         if (out.length === 4) break;
       }
       addrCache.set(key, out);
       return out;
     } catch {
-      return [];  // offline, blocked or replaced by a newer search: just no addresses
+      return [];  // offline, too slow, blocked or replaced by a newer search: just no addresses
+    } finally {
+      clearTimeout(patience);
     }
   }
-  const lookupAddresses = debounce(async (q) => {
-    const fq = fold(q.trim()).replace(/\s+/g, " ");
-    if ($("#q").value !== q || fq.length < 4) return;
-    if (!looksLikeAddress(fq) && state.suggest.length) return;  // a town, product or place of ours matched
-    state.addrPending = true;
-    renderSuggest();
-    const found = await findAddresses(q);
-    state.addrPending = false;
-    if ($("#q").value !== q) return;
-    state.suggest = buildSuggest(q, found);
-    renderSuggest();
-  }, 350);
-
-  function buildSuggest(q, addrs = []) {
-    const fq = fold(q.trim()).replace(/\s+/g, " ");
+  /** What fits a text, best first. Photon's addresses are missing until it has answered. */
+  function buildSuggest(q, addrs) {
+    const fq = plain(q);
     if (fq.length < 3) return [];
     const villages = findObce(q);
     const words = fq.split(" ").filter((w) => w.length >= 3);
@@ -1053,7 +1055,7 @@
       .map((f) => ({ f, s: f.properties._f.startsWith(fq) ? 0 : 1, d: km(o, f.geometry.coordinates) }))
       .sort((a, b) => a.s - b.s || a.d - b.d).slice(0, 4);
     const addrFirst = looksLikeAddress(fq);  // "Hlavná 12": the addresses are what was meant
-    const addrItems = addrs.map((a) => ({ kind: "addr", a }));
+    const addrItems = !addrs ? [] : AlecoSearch.offer(AlecoSearch.townsIn(fq, state.obce || []), addrs);
     return [
       ...combos,
       ...(addrFirst ? addrItems : []),
@@ -1068,8 +1070,9 @@
   const suggestItem = (i, icon, style, main, kind) => `<button type="button" class="suggest-item" data-i="${i}">
       <span class="${icon}"${style ? ` style="${style}"` : ""} aria-hidden="true"></span><span class="main">${main}</span><span class="go">${kind}</span></button>`;
 
-  function renderSuggest() {
-    const q = $("#q").value.trim();
+  /** Draw the offers in state.suggest; "waiting" says that addresses may still come. */
+  function renderSuggest(waiting) {
+    const q = $("#q").value.trim(), inList = $("#suggest").contains(document.activeElement);
     const html = state.suggest.map((x, i) => {
       if (x.kind === "obec") {
         const okres = x.v.okres && x.v.okres !== x.v.name ? `<span class="small">${esc(T.okresSmall(x.v.okres))}</span>` : "";
@@ -1081,20 +1084,22 @@
       const p = x.f.properties;
       return suggestItem(i, "dot", `--c:${colorOf(p.group)}`,
         `<strong>${esc(p._n)}</strong>${p.obec && !p._generic ? `<span class="small">, ${esc(p.obec)}</span>` : ""}`, esc(labelOf(p)));
-    }).join("") || (state.addrPending ? `<p class="suggest-none">${T.addrSearching}</p>`
+    }).join("") || (waiting ? `<p class="suggest-none">${T.addrSearching}</p>`
       : state.obce && fold(q).length >= 3 ? `<p class="suggest-none">${T.noneFound(esc(q))}</p>` : "");
     $("#suggest").innerHTML = html;
     $("#suggest").hidden = !html;
+    if (inList) ($("#suggest .suggest-item") || $("#q")).focus();  // the arrow keys were in the old list
   }
 
-  function showSuggestFor(q) {
-    state.suggest = buildSuggest(q);
-    renderSuggest();
-    if (!state.obce) loadObce().then(() => { if ($("#q").value === q) { state.suggest = buildSuggest(q); renderSuggest(); lookupAddresses(q); } });
-    else lookupAddresses(q);
-  }
+  // when to ask for addresses and what Enter does: see search.js
+  const search = AlecoSearch.searchBox({
+    towns: loadObce, offers: buildSuggest, ask: findAddresses, pick,
+    show: (items, waiting) => { state.suggest = items; renderSuggest(waiting); },
+  });
 
+  /** Close the list and end the search. */
   function hideSuggest() {
+    search.stop();
     state.suggest = [];
     $("#suggest").hidden = true;
   }
@@ -1184,7 +1189,7 @@
   q.addEventListener("focus", () => {
     loadObce();
     if (state.loc && q.value === state.loc.name) q.select();  // typing replaces the chosen place
-    else if (q.value.trim()) showSuggestFor(q.value);
+    else if (q.value.trim()) search.type(q.value);
   });
   q.addEventListener("input", () => {
     if (!q.value.trim()) {  // emptied (or the × in the box): back to all of Slovakia
@@ -1192,12 +1197,12 @@
       if (state.loc) setLoc(null);
       return;
     }
-    showSuggestFor(q.value);
+    search.type(q.value);
   });
   q.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (state.suggest[0]) pick(state.suggest[0]);
+      search.enter();
     } else if (e.key === "ArrowDown") {
       const first = $("#suggest .suggest-item");
       if (first) { e.preventDefault(); first.focus(); }
@@ -1210,7 +1215,7 @@
   // leaving the box without choosing puts the chosen place's name back
   q.addEventListener("blur", () => setTimeout(() => {
     const a = document.activeElement;
-    if (a === q || a?.closest?.("#suggest")) return;
+    if (a === q || a?.closest?.("#suggest") || !search.leave()) return;
     hideSuggest();
     if (state.loc && q.value !== state.loc.name) q.value = state.loc.name;
   }, 150));

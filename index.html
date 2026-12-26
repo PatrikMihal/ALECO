@@ -95,7 +95,7 @@
         <p><button type="button" class="link-btn" id="addBtn" data-t="addBtn">Chýba tu miesto alebo je niečo zle?</button></p>
         <p><button type="button" class="link-btn" id="aboutBtn" data-t="aboutBtn">Odkiaľ sú údaje</button></p>
         <p><button type="button" class="link-btn" id="privacyBtn" data-t="privacyBtn">Súkromie a podmienky</button></p>
-        <p class="small"><span data-t-html="footSmall">Otvorený projekt bez reklám, provízií a cookies. Údaje: <a href="https://www.openstreetmap.org/copyright">© prispievatelia OpenStreetMap</a> (ODbL), <a href="https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/index">register ekologických certifikátov EÚ</a> a <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</span> <span id="generated"></span></p>
+        <p class="small"><span data-t-html="footSmall">Otvorený projekt bez reklám, provízií a cookies. Údaje: <a href="https://www.openstreetmap.org/copyright">© prispievatelia OpenStreetMap</a> (ODbL), <a href="https://webgate.ec.europa.eu/tracesnt/directory/publication/organic-operator/index">register ekologických certifikátov EÚ</a>, <a href="https://svps.sk/">register prevádzok Štátnej veterinárnej a potravinovej správy SR</a> a <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</span> <span id="generated"></span></p>
       </footer>
 
       <!-- appears once a place is ticked; stays at the bottom edge while the list scrolls -->
@@ -133,9 +133,10 @@
   <dialog id="aboutDialog" aria-labelledby="aboutTitle">
     <h2 id="aboutTitle" data-t="aboutTitle">Odkiaľ sú údaje</h2>
     <p data-t-html="about1"><strong>Obchody, trhy, automaty, pekárne a vinárstva</strong> pochádzajú z OpenStreetMap, otvorenej mapy, ktorú môže upravovať ktokoľvek. Supermarkety, veľké korporácie a zahraničné reťazce vynechávame; miestne firmy a farmy zostávajú, aj keď majú viac predajní.</p>
+    <p data-t-html="aboutRegister"><strong>Niektoré automaty a farmárske predajne</strong> dopĺňame z verejného registra prevádzok Štátnej veterinárnej a potravinovej správy SR, ak v nich bola v posledných dvoch rokoch úradná kontrola. Na karte uvádzame jej dátum, výsledky nezverejňujeme. Ďalšie predajne sme našli priamo na webe výrobcu.</p>
     <p data-t-html="about2"><strong>Pečiatka BIO</strong> znamená platný certifikát ekologickej výroby v registri Európskej komisie (TRACES). Produkty vypisujeme z certifikátu. Ukazujeme len výrobcov, ktorých certifikát uvádza jedlo pre ľudí, napríklad med, syr, ovocie alebo zeleninu. Farmy, ktoré pestujú len obilie či krmivo pre spracovateľov, na mape nie sú. Z certifikátu nevieme, či výrobca predáva aj priamo, preto si to pred cestou overte.</p>
     <p data-t-html="about3"><strong>Poloha</strong> certifikovaných výrobcov je adresa z certifikátu: prevádzka, ak je uvedená, inak sídlo firmy. Ak je sídlo v kancelárii vo veľkom meste, výrobcu na mapu nedávame, kým nezistíme, kde naozaj hospodári.</p>
-    <p data-t="about4">Súkromne hospodáriacich roľníkov z registra certifikátov zverejníme až s ich súhlasom.</p>
+    <p data-t="about4">Súkromne hospodáriacich roľníkov z registrov zverejníme až s ich súhlasom.</p>
     <p data-t-html="about5">Údaje sú otvorené (ODbL), môžete ich voľne použiť s uvedením zdroja: <a href="data/places.csv" download>tabuľka CSV</a> alebo <a href="data/places.geojson" download>GeoJSON</a>.</p>
     <form method="dialog"><button class="btn" data-t="close">Zavrieť</button></form>
   </dialog>
@@ -143,11 +144,11 @@
   <dialog id="privacyDialog" aria-labelledby="privacyTitle">
     <h2 id="privacyTitle" data-t="privacyTitle">Súkromie a podmienky</h2>
     <p><strong data-t="opLabel">Prevádzkovateľ:</strong> <span class="operator"></span><a class="mail" href="#"></a>. <span data-t="opNote">ALECO je nekomerčný projekt.</span></p>
-    <p data-t-html="priv1"><strong>Údaje o miestach.</strong> Zverejňujeme názov, polohu, adresu, kontakt, otváracie hodiny a ponuku miest, kde sa predáva jedlo priamo od výrobcov. Pochádzajú z verejných zdrojov: z OpenStreetMap, z registra ekologických certifikátov EÚ a z webov samotných predajcov. Ak miesto prevádzkuje fyzická osoba, ide o osobné údaje. Spracúvame ich na základe oprávneného záujmu informovať verejnosť o priamom predaji potravín (čl. 6 ods. 1 písm. f) GDPR) a len v rozsahu, v akom ich predajca sám zverejnil. Súkromne hospodáriacich roľníkov z registra certifikátov zverejňujeme len s ich súhlasom.</p>
+    <p data-t-html="priv1"><strong>Údaje o miestach.</strong> Zverejňujeme názov, polohu, adresu, kontakt, otváracie hodiny a ponuku miest, kde sa predáva jedlo priamo od výrobcov. Pochádzajú z verejných zdrojov: z OpenStreetMap, z registra ekologických certifikátov EÚ, z registra prevádzok Štátnej veterinárnej a potravinovej správy SR (len firmy a družstvá) a z webov samotných predajcov. Ak miesto prevádzkuje fyzická osoba, ide o osobné údaje. Spracúvame ich na základe oprávneného záujmu informovať verejnosť o priamom predaji potravín (čl. 6 ods. 1 písm. f) GDPR) a len v rozsahu, v akom ich predajca sám zverejnil. Súkromne hospodáriacich roľníkov z registrov zverejňujeme len s ich súhlasom.</p>
     <p data-t-html="priv2"><strong>Vaše práva.</strong> Môžete požiadať o prístup k údajom, ich opravu alebo vymazanie a namietať proti ich zverejneniu. Stačí napísať na e-mail vyššie. Údaje bez zbytočného odkladu opravíme alebo odstránime z mapy aj z otvorených dát. Máte aj právo podať sťažnosť <a href="https://dataprotection.gov.sk/" target="_blank" rel="noopener">Úradu na ochranu osobných údajov SR</a>.</p>
     <p data-t-html="priv3"><strong>Návštevníci.</strong> Stránka nepoužíva cookies. Návštevnosť a to, čo sa na nej robí (ktoré obce a produkty sa hľadajú, ktoré miesta sa otvárajú alebo pridávajú do nákupného okruhu, kliknutia na Teraz otvorené, Navigovať, Zavolať, Web, Zdieľať a na trasu okruhu, na stránke pre farmárov otvorenie miesta, príprava e-mailu a tlač cedulky), meriame anonymne cez <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, ktorý neukladá IP adresy. Ak si prepnete jazyk, prehliadač si voľbu zapamätá (localStorage); nikam sa neposiela. Prehliadač si uloží aj kópiu stránky a zoznamu miest, aby fungovali so slabým signálom. Kópia zostáva vo vašom zariadení a zmizne, keď v prehliadači vymažete údaje stránky. Ak do vyhľadávania napíšete adresu alebo miesto, ktoré nie je obec, text sa pošle službe <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> (komoot, Nemecko), ktorá ho vyhľadá v OpenStreetMap. Stránku hostí GitHub Pages (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub, USA</a>) a mapové podklady poskytuje OpenFreeMap; tieto služby pri načítaní stránky technicky spracúvajú vašu IP adresu. Vašu polohu, ak ju povolíte, používame len vo vašom prehliadači na zoradenie zoznamu a okruhu a nikdy ju nedávame do odkazov. Ak si okruh otvoríte v Google Maps alebo Mapy.com, pošlú sa im len jeho zastávky.</p>
     <p data-t-html="priv4"><strong>Upozornenie.</strong> Údaje pochádzajú z verejných zdrojov a môžu byť neúplné alebo neaktuálne. Pred cestou si otváracie hodiny a ponuku overte priamo u predajcu. Pečiatka BIO znamená, že výrobca má platný certifikát v registri EÚ; ALECO nič necertifikuje.</p>
-    <p data-t-html="priv5"><strong>Licencie.</strong> Kód: AGPL-3.0, <a href="https://github.com/PatrikMihal/ALECO" target="_blank" rel="noopener">GitHub</a>. Údaje: ODbL (© prispievatelia OpenStreetMap), register ekologických certifikátov Európskej komisie, GeoNames (CC BY 4.0).</p>
+    <p data-t-html="priv5"><strong>Licencie.</strong> Kód: AGPL-3.0, <a href="https://github.com/PatrikMihal/ALECO" target="_blank" rel="noopener">GitHub</a>. Údaje: ODbL (© prispievatelia OpenStreetMap), register ekologických certifikátov Európskej komisie, register prevádzok Štátnej veterinárnej a potravinovej správy SR, GeoNames (CC BY 4.0).</p>
     <form method="dialog"><button class="btn" data-t="close">Zavrieť</button></form>
   </dialog>
 
@@ -157,6 +158,7 @@
   <script src="contact.js?v=1"></script>
   <script src="hours.js?v=1"></script>
   <script src="round.js?v=1"></script>
-  <script src="app.js?v=34"></script>
+  <script src="search.js?v=1"></script>
+  <script src="app.js?v=35"></script>
 </body>
 </html>
