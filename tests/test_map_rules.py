@@ -1,0 +1,291 @@
+"""Checks the rules that decide what goes on the map, by running the real build on a small made-up country.
+
+The made-up places below each stand for one rule in scripts/build_seed.py. The build runs once in a temporary folder
+(no network, nothing in the project changes) and every test looks at what it published.
+
+Run: python3 -m unittest discover tests
+"""
+import contextlib
+import csv
+import io
+import json
+import sys
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import build_seed  # noqa: E402
+
+TODAY = date.today()
+VALID, YESTERDAY = (TODAY + timedelta(days=200)).isoformat(), (TODAY - timedelta(days=1)).isoformat()
+
+
+class MadeUpAdmin:
+    """Stands in for the real district borders: west is Bratislava, the middle is the Zvolen district, east is abroad."""
+    levels = {}
+
+    def lookup(self, x, y):
+        """The region, district and municipality at a point."""
+        if x < 17.2:
+            return dict(kraj="Bratislavský", kraj_id="ba", okres="Bratislava V", obec="Bratislava-Petržalka", in_sk=True, town=True)
+        if x > 22.6:
+            return dict(kraj="", kraj_id="", okres="", obec="", in_sk=False, town=False)
+        town = 19.1 < x < 19.2
+        return dict(kraj="Banskobystrický", kraj_id="bb", okres="Zvolen", obec="Zvolen" if town else "Dedina", in_sk=True, town=town)
+
+
+class MadeUpGeocoder:
+    """Stands in for the online address search: every town in the made-up certificates has a fixed point."""
+    requests = 0
+    TOWNS = {"Dedina": (48.60, 19.50), "Zvolen": (48.57, 19.15), "Bratislava": (48.12, 17.10), "Horná": (48.80, 19.80)}
+
+    def __init__(self, admin=None):
+        """Takes the borders like the real one."""
+
+    def locate(self, street, postal, city, kraj=""):
+        """The point of a town, a little apart per street so that pins do not sit on each other."""
+        lat, lon = self.TOWNS[city]
+        return lat, lon + (sum(map(ord, street)) % 50) / 2000, "street"
+
+    def save(self):
+        """Nothing to keep."""
+
+
+OSM = []  # the made-up OpenStreetMap places
+
+
+def osm(name, lat=48.5, lon=None, version=3, **tags):
+    """Add one OpenStreetMap place; places are 2 km apart unless a point is given. Returns its id on the map."""
+    number = len(OSM) + 1
+    lon = lon if lon is not None else 17.5 + number * 0.03
+    OSM.append({"type": "node", "id": number, "lat": lat, "lon": lon, "version": version, "timestamp": "2026-05-01",
+                "tags": {"name": name, **{k.replace("__", ":"): v for k, v in tags.items()}}})
+    return f"osm-n{number}"
+
+
+FARM = osm("Farma Dobrý dvor", shop="farm")
+COOP = osm("COOP Jednota", shop="bakery")
+FARMFOODS = [osm("Farmfoods", shop="farm") for _ in range(6)]
+SHOP_CHAIN = [osm("Farmárske chuťovky", shop="farm") for _ in range(5)]
+LOCAL_BAKERY = [osm("Pekáreň Ružička", shop="bakery") for _ in range(7)]
+FOREIGN_BAKERY = osm("Lipóti Pékség", shop="bakery")
+DOBROTA = osm("Dobrota", shop="bakery")
+OTHER_DOBROTA = osm("Pekáreň u Dobroty", shop="bakery")
+BIG_OPERATOR = osm("Chlebík", shop="bakery", operator="PENAM SLOVAKIA, a.s.")
+BUTCHER = osm("Mäso Údeniny", shop="butcher")
+FARM_BUTCHER = osm("Mäso z farmy Holý", shop="butcher")
+FLEA_MARKET = osm("Blší trh", amenity="marketplace")
+MARKET = osm("Trh pri kostole", amenity="marketplace")
+PLACE_NAME = osm("Samota", place="farm")
+MILK = osm("", amenity="vending_machine", vending="milk")
+DRINKS = osm("Kávomat", amenity="vending_machine", vending="coffee")
+TREES = osm("Vianočné stromčeky", produce="christmas_trees")
+DELETED = osm("Farma Zmazaná", shop="farm")
+RETAGGED = osm("Farma Prerobená", shop="farm", version=3)
+TWICE_A = osm("Salaš Pod lesom", lat=48.71, lon=19.31, tourism="attraction", phone="+421 900 000 000")
+TWICE_B = osm("Salaš Pod lesom", lat=48.7105, lon=19.3105, tourism="attraction")
+CITY_SALAS = osm("Salaš Petržalka", lat=48.1, lon=17.1, amenity="restaurant")
+ABROAD = osm("Farma Za hranicou", lon=22.7, shop="farm")
+CLOSED = osm("Farma Zatvorená", shop="farm")
+SELLS = osm("Farma Overená", shop="farm")
+MOVED = osm("Farma Presunutá", shop="farm")
+CERTIFIED_SHOP = osm("Eko sad", lat=48.61, lon=19.52, shop="farm", opening_hours="Mo-Fr 08:00-16:00")
+WHOLESALE_SHOP = osm("Bio mlyn", lat=48.82, lon=19.83, shop="farm")
+DEAD_WEB = osm("Farma Bez webu", shop="farm", website="https://mrtvy.example")
+
+ORGANIC = []  # the made-up organic certificates
+
+
+def certificate(name, products, city="Dedina", street="Hlavná 1", expires=VALID, kinds="plants", person=False, activities="Production"):
+    """Add one organic certificate with its product list. Returns its id on the map."""
+    number = f"{len(ORGANIC) + 1:04d}"
+    region = "Region of Bratislava" if city == "Bratislava" else "Region of Banská Bystrica"
+    ORGANIC.append(dict(cert=f"SK-BIO-001.703-{number}.2026.001", operator_id=f"703-{number}", name=name, products=products, city=city,
+                        street=street, expires=expires, kinds=kinds, person=person, activities=activities, region=region))
+    return f"bio-703-{number}"
+
+
+BIO_FARM = certificate("Zelená farma s.r.o.", ["Jablká", "Mrkva"], street="Lesná 7")
+LAST_DAY = certificate("Posledný deň s.r.o.", ["Hrušky"], street="Lesná 8", expires=TODAY.isoformat())
+EXPIRED = certificate("Prepadnutá farma s.r.o.", ["Jablká"], street="Lesná 9", expires=YESTERDAY)
+SOLE_TRADER = certificate("Ján Vzorový", ["Med kvetový"], street="Lesná 10", person=True)
+NO_LEGAL_FORM = certificate("Mária Vzorová", ["Jahody"], street="Lesná 11")
+LOOKS_LIKE_COMPANY = certificate("Peter Vzorový - spol. hospodárenie", ["Jablká"], street="Lesná 17", person=True)
+GRAIN = certificate("Agro Zrno s.r.o.", ["Pšenica letná", "Jačmeň"], street="Lesná 12")
+IMPORTER = certificate("Káva Dovoz s.r.o.", ["Kávové zrná", "Kakao"], street="Lesná 13", kinds="processed_food", activities="Preparation")
+JOINT_STOCK = certificate("Veľká mliekareň, a.s.", ["Syr údený", "Tvaroh", "Maslo"], street="Lesná 14", kinds="processed_food")
+CITY_OFFICE = certificate("Farma so sídlom v meste s.r.o.", ["Jablká"], city="Bratislava", street="Obchodná 1")
+SHARED = [certificate(f"Sad {w} s.r.o.", ["Slivky"], city="Zvolen", street="Námestie 5") for w in ("Prvý", "Druhý")]
+SAME_AS_SHOP = certificate("Eko sad, s.r.o.", ["Jablká", "Hrušky", "Slivky"], street="Lesná 15")
+WHOLESALE = certificate("Bio mlyn s.r.o.", ["Múka špaldová"], city="Horná", street="Lesná 16", kinds="processed_food")
+
+
+def write_csv(path, rows, fields):
+    """Write one of the build's input files."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields, restval="", extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def write_inputs(root):
+    """Lay out the made-up country the way the download scripts do."""
+    for d in ("data/raw/geonames/places", "data/out", "data/checks", "site/data"):
+        (root / d).mkdir(parents=True)
+    (root / "data/raw/geonames/places/SK.txt").write_text("")
+    (root / "data/raw/osm_sk.json").write_text(json.dumps({"elements": OSM}))
+    (root / "data/raw/osm_meta.json").write_text(json.dumps({"current": {
+        DELETED[4:]: {"deleted": True},
+        RETAGGED[4:]: {"v": 4, "tags": {"disused:shop": "farm", "name": "Farma Prerobená"}, "human": "2026-06-01T10:00:00Z"},
+        FARM[4:]: {"v": 3, "tags": {"shop": "farm"}, "human": "2015-04-02T10:00:00Z"}}}))
+    write_csv(root / "data/out/inventory.csv", [
+        dict(source="organic_eu", source_id=o["cert"], name=o["name"], category=f"organic_{o['kinds']}", consumer_relevant="True",
+             is_person=str(o["person"]), postal="96001") for o in ORGANIC],
+        ["source", "source_id", "name", "category", "consumer_relevant", "is_person", "postal", "ico", "region", "street", "municipality", "link"])
+    write_csv(root / "data/out/organic_operators.csv", [dict(o, certificate=o["cert"], postal="96001") for o in ORGANIC],
+              ["operator_id", "name", "street", "postal", "city", "region", "activities", "certificate", "expires"])
+    (root / "data/out/organic_details.json").write_text(json.dumps({
+        o["cert"]: {"products": [{"name": n, "tags": []} for n in o["products"]], "premises": []} for o in ORGANIC}))
+    write_csv(root / "data/checks/places_checks.csv", [
+        dict(id=CLOSED, status="closed"),
+        dict(id=SELLS, status="sells", how="Predajňa na farme: vajcia, zemiaky", checked="2026-12-01", website="https://overena.example"),
+        dict(id=MOVED, status="unclear", lat="48.9", lon="19.9", address="Nová 3"),
+        dict(id=WHOLESALE, status="wholesale")],
+        ["id", "name", "status", "how", "website", "phone", "source", "checked", "note", "lat", "lon", "address"])
+    write_csv(root / "data/checks/websites.csv", [dict(url="https://mrtvy.example", ok="0", reason="domain does not exist")],
+              ["url", "ok", "status", "final_url", "title", "reason", "checked"])
+
+
+class MapRulesTest(unittest.TestCase):
+    """What a visitor finds on the map, and what never gets there."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Run the real build once on the made-up country."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            write_inputs(root)
+            with mock.patch.multiple(build_seed, ROOT=root, Admin=MadeUpAdmin, Geocoder=MadeUpGeocoder), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                build_seed.main()
+            cls.text = (root / "site/data/places.geojson").read_text()
+            cls.csv = list(csv.DictReader(io.StringIO((root / "site/data/places.csv").read_text())))
+            cls.private = (root / "data/out/outreach_slovakia.csv").read_text()
+        cls.map = {f["properties"]["id"]: {**f["properties"], "at": f["geometry"]["coordinates"]} for f in json.loads(cls.text)["features"]}
+
+    def on_map(self, *ids):
+        """All of these places are published."""
+        self.assertEqual([i for i in ids if i not in self.map], [], "missing from the map")
+
+    def not_on_map(self, *ids):
+        """None of these places is published."""
+        self.assertEqual([self.map[i]["name"] for i in ids if i in self.map], [], "should not be on the map")
+
+    def test_farm_shops_markets_and_milk_machines_are_on_the_map(self):
+        """The basic places people look for."""
+        self.on_map(FARM, MARKET, MILK, FARM_BUTCHER)
+        self.assertEqual(self.map[MILK]["name"], "Mliečny automat")
+
+    def test_retail_chains_and_big_companies_stay_off(self):
+        """COOP Jednota, a big company's bakery and a farm-shop chain with five shops."""
+        self.not_on_map(COOP, BIG_OPERATOR, *SHOP_CHAIN)
+
+    def test_foreign_bakery_chains_stay_off(self):
+        """Hungarian Lipóti."""
+        self.not_on_map(FOREIGN_BAKERY)
+
+    def test_local_chains_stay_on(self):
+        """A local bakery with seven shops, and Farmfoods, the shops of ten Slovak farm companies."""
+        self.on_map(*LOCAL_BAKERY, *FARMFOODS)
+
+    def test_only_the_big_dobrota_goes(self):
+        """Shops named just "Dobrota" belong to a big company; another bakery with the word in its name does not."""
+        self.not_on_map(DOBROTA)
+        self.on_map(OTHER_DOBROTA)
+
+    def test_places_that_do_not_sell_local_food_stay_off(self):
+        """An ordinary butcher, a flea market, a place name, a coffee machine, Christmas trees."""
+        self.not_on_map(BUTCHER, FLEA_MARKET, PLACE_NAME, DRINKS, TREES)
+
+    def test_places_deleted_or_changed_in_openstreetmap_go(self):
+        """Someone reported them gone after the map file was made."""
+        self.not_on_map(DELETED, RETAGGED)
+
+    def test_a_place_mapped_twice_appears_once(self):
+        """The entry with more details stays."""
+        self.on_map(TWICE_A)
+        self.not_on_map(TWICE_B)
+
+    def test_salas_restaurants_in_the_city_and_places_abroad_stay_off(self):
+        """A salaš in Petržalka is a restaurant; a farm behind the border is not Slovak."""
+        self.not_on_map(CITY_SALAS, ABROAD)
+
+    def test_the_date_is_the_last_edit_by_a_person(self):
+        """A robot's edit in 2026 must not make a place last seen in 2015 look fresh."""
+        self.assertEqual(self.map[FARM]["osm_edited"][:4], "2015")
+
+    def test_organic_companies_with_a_valid_certificate_get_the_badge(self):
+        """Also on the last day of the certificate."""
+        self.on_map(BIO_FARM, LAST_DAY)
+        self.assertTrue(self.map[BIO_FARM]["bio"] and self.map[LAST_DAY]["bio"])
+        self.assertEqual(self.map[BIO_FARM]["cert"], "SK-BIO-001.703-0001.2026.001")
+
+    def test_expired_certificates_are_not_published(self):
+        """The certificate ended yesterday."""
+        self.not_on_map(EXPIRED)
+
+    def test_private_persons_are_never_published(self):
+        """Not a sole trader from the company register (even with a company-like name), and not a name without a company form."""
+        self.not_on_map(SOLE_TRADER, NO_LEGAL_FORM, LOOKS_LIKE_COMPANY)
+        for name in ("Ján Vzorový", "Mária Vzorová", "Peter Vzorový"):
+            self.assertNotIn(name, self.text)
+            self.assertNotIn(name, str(self.csv))
+            self.assertIn(name, self.private)
+
+    def test_grain_farms_importers_and_joint_stock_dairies_stay_off(self):
+        """Buyers cannot get anything from them directly."""
+        self.not_on_map(GRAIN, IMPORTER, JOINT_STOCK)
+
+    def test_office_addresses_stay_off(self):
+        """A farm registered in Bratislava, and two companies at one address in a town."""
+        self.not_on_map(CITY_OFFICE, *SHARED)
+
+    def test_a_certified_farm_shop_is_one_place_with_the_badge(self):
+        """The certificate joins the shop on the map, which keeps its own point and hours."""
+        self.not_on_map(SAME_AS_SHOP)
+        shop = self.map[CERTIFIED_SHOP]
+        self.assertTrue(shop["bio"])
+        self.assertEqual((shop["at"], shop["hours"]), ([19.52, 48.61], "Mo-Fr 08:00-16:00"))
+
+    def test_checked_places(self):
+        """Closed goes, "sells" gets its line and date, a wrong pin moves, a wholesaler's own shop stays."""
+        self.not_on_map(CLOSED, WHOLESALE)
+        self.assertEqual((self.map[SELLS]["how"], self.map[SELLS]["checked"]), ("Predajňa na farme: vajcia, zemiaky", "2026-12-01"))
+        self.assertEqual(self.map[SELLS]["website"], "https://overena.example")
+        self.assertEqual((self.map[MOVED]["at"], self.map[MOVED]["address"]), ([19.9, 48.9], "Nová 3"))
+        self.on_map(WHOLESALE_SHOP)
+
+    def test_dead_websites_are_dropped_and_marked(self):
+        """The card can then warn that the place may have closed."""
+        self.assertNotIn("website", self.map[DEAD_WEB])
+        self.assertTrue(self.map[DEAD_WEB]["web_dead"])
+
+    def test_what_you_can_buy(self):
+        """From the type of place, the certificate and the note of the check; unknown stays empty."""
+        self.assertEqual(self.map[LOCAL_BAKERY[0]]["buy"], ["pecivo"])
+        self.assertEqual(self.map[BIO_FARM]["buy"], ["ovocie", "zelenina"])
+        self.assertEqual(self.map[SELLS]["buy"], ["vajcia", "zelenina"])
+        self.assertNotIn("buy", self.map[MARKET])
+
+    def test_both_public_files_agree_and_hold_no_working_fields(self):
+        """The CSV lists the same places as the map, and nothing private slips through."""
+        self.assertEqual(sorted(r["id"] for r in self.csv), sorted(self.map))
+        self.assertEqual({k for p in self.map.values() for k in p if k.startswith("_") or k == "ico"}, set())
+
+
+if __name__ == "__main__":
+    unittest.main()

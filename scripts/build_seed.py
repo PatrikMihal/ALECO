@@ -39,12 +39,22 @@ TRACES_KRAJ = {"Region of Bratislava": "Bratislavský", "Region of Trnava": "Trn
 COMPANY = re.compile(r"s\.\s?r\.\s?o|spol\.|a\.\s?s\.|družstvo|v\.\s?o\.\s?s|k\.\s?s\.|o\.\s?z\.|n\.\s?o\.|"
                      r"\bs\.r\.o\b|\bsro\b|z\.\s?s\.|ltd|gmbh|\bs\. ?r\. ?o\b", re.I)
 
+
+
+def read_csv(path):
+    """All rows of a CSV file, or none when the file is not there."""
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
 # ---------------------------------------------------------------- OSM ----------------------------------------------
 GENERIC_NAMES = {"ovci syr", "pekaren", "pekarstvo", "mlieko", "mliecny automat", "automat", "potraviny", "maso", "masiarstvo",
                  "farmarsky obchod", "farmarska predajna", "predaj z dvora", "farmarske potraviny",
                  "ovocie zelenina", "ovocie a zelenina", "zelenina", "trh", "trhovisko", "trznica", "farma", "syry",
                  "lahodky", "zdrava vyziva", "bio", "vinarstvo", "vino", "med", "vcelar", "salas"}
-NOT_FOOD_MARKET = re.compile(r"bleš|blsi|second|burz|auto|ázij|azij|asia|čínsk|vietnam|outlet|textil|kvet|poľsk|polsk|"
+NOT_FOOD_MARKET = re.compile(r"bleš|bl[šs][íi]|second|burz|auto|ázij|azij|asia|čínsk|vietnam|outlet|textil|kvet|poľsk|polsk|"
                              r"nábyt|stavebn|vianočn|vianocn|potravin|copy|fax|bufet|bistro|reštaur|pizz|kebab|obuv|"
                              r"mobil|drogéri|tabak|trafik", re.I)
 FARMISH = re.compile(r"farm|bio|eko|z dvora|dvor|domác|ranč|salaš|gazdov|roľn|rodinn|záhrad|sad\b|pestovateľ|samozber",
@@ -175,7 +185,7 @@ def osm_people_dates():
 
 
 def osm_features(stats):
-    raw = json.load(open(ROOT / "data/raw/osm_sk.json", encoding="utf-8"))["elements"]
+    raw = json.loads((ROOT / "data/raw/osm_sk.json").read_text(encoding="utf-8"))["elements"]
     meta = osm_people_dates()
     # chain detection: how many distinct places (more than ~1 km apart) of a food-selling kind share a name
     names, seen_at = collections.Counter(), collections.defaultdict(list)
@@ -437,15 +447,14 @@ def organic_category(name, kinds, food):
 def organic_features(geo, admin, outreach, review, stats, only_with_details=False):
     details = json.loads((ROOT / "data/out/organic_details.json").read_text()) \
         if (ROOT / "data/out/organic_details.json").exists() else {}
-    inv = [r for r in csv.DictReader(open(ROOT / "data/out/inventory.csv", encoding="utf-8"))
+    inv = [r for r in read_csv(ROOT / "data/out/inventory.csv")
            if r["source"] == "organic_eu" and r["consumer_relevant"] == "True"]
-    orgs = {o["certificate"]: o for o in csv.DictReader(open(ROOT / "data/out/organic_operators.csv", encoding="utf-8"))}
+    orgs = {o["certificate"]: o for o in read_csv(ROOT / "data/out/organic_operators.csv")}
     feats = []
     apath = ROOT / "data/raw/osm_addresses.json"  # scripts/osm_addresses.py
     houses = AddressPoints(json.loads(apath.read_text()), admin) if apath.exists() else None
     # certificates replaced by a newer one since the last TRACES download (the old PDF no longer opens)
-    cpath = ROOT / "data/checks/certificates.csv"
-    newer = {c["old"]: c for c in csv.DictReader(open(cpath, encoding="utf-8"))} if cpath.exists() else {}
+    newer = {c["old"]: c for c in read_csv(ROOT / "data/checks/certificates.csv")}
     for i, r in enumerate(inv):
         o = orgs[r["source_id"]]
         if r["source_id"] in newer:
@@ -531,7 +540,7 @@ def organic_features(geo, admin, outreach, review, stats, only_with_details=Fals
 # --------------------------------------------------------------- main ----------------------------------------------
 def register_outreach(outreach):
     """Register candidates for outreach only (no coordinates)."""
-    for r in csv.DictReader(open(ROOT / "data/out/inventory.csv", encoding="utf-8")):
+    for r in read_csv(ROOT / "data/out/inventory.csv"):
         if (r["source"] == "rpo" and r["consumer_relevant"] == "True"
                 and r["category"] in ("bakery", "confectionery", "dairy", "meat", "farm_mixed", "farm_livestock",
                                       "fruit_veg_processing", "honey", "mill", "wine", "shop_bakery")):
@@ -563,10 +572,8 @@ def apply_checks(feats, stats, admin=None):
     """Hand-check results (data/checks/places_checks.csv) and the website check (data/checks/websites.csv)."""
     sys.path.insert(0, str(Path(__file__).parent))
     from check_websites import norm_url  # noqa: PLC0415
-    path = ROOT / "data/checks/places_checks.csv"
-    checks = {r["id"]: r for r in csv.DictReader(open(path, encoding="utf-8"))} if path.exists() else {}
-    wpath = ROOT / "data/checks/websites.csv"
-    sites = {r["url"]: r for r in csv.DictReader(open(wpath, encoding="utf-8"))} if wpath.exists() else {}
+    checks = {r["id"]: r for r in read_csv(ROOT / "data/checks/places_checks.csv")}
+    sites = {r["url"]: r for r in read_csv(ROOT / "data/checks/websites.csv")}
     out = []
     for f in feats:
         p = f["properties"]
@@ -635,7 +642,7 @@ def obce_json(admin):
     Names and outlines come from OSM (obce, and the city parts of Bratislava and Košice); the point is the GeoNames
     village centre inside the outline when there is one, otherwise the middle of the outline."""
     gaz = {}
-    for line in open(ROOT / "data/raw/geonames/places/SK.txt", encoding="utf-8"):
+    for line in (ROOT / "data/raw/geonames/places/SK.txt").read_text(encoding="utf-8").splitlines():
         g = line.rstrip("\n").split("\t")
         if g[7] in ("PPL", "PPLA", "PPLA2", "PPLC", "PPLX", "ADM3"):
             gaz.setdefault(fold(g[1]), []).append((float(g[5]), float(g[4]), g[7] == "ADM3"))

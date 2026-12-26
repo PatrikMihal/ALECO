@@ -1,0 +1,98 @@
+"""Checks the data the site publishes right now (site/data/), so that a bad refresh never goes online.
+
+Run: python3 -m unittest discover tests
+"""
+import csv
+import json
+import re
+import unittest
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHAINS = ["coop", "jednota", "lidl", "kaufland", "billa", "tesco", "penam", "fornetti", "lipóti", "minit", "môj obchod", "pek-snack",
+          "střelná", "crocus", "anker", "milk-agro", "topec"]
+COMPANY_FORM = re.compile(r"s\. ?r\. ?o|spol|a\. ?s\.|družstv|v\. ?o\. ?s|k\. ?s\.|o\. ?z\.|n\. ?o\.|z\. ?s\.|\bsro\b|\bspp\b", re.I)
+
+
+class PublishedDataTest(unittest.TestCase):
+    """What the page, the CSV and every link preview are built from."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Read the published files once."""
+        cls.data = json.loads((ROOT / "site/data/places.geojson").read_text(encoding="utf-8"))
+        cls.places = [f["properties"] for f in cls.data["features"]]
+        cls.app = (ROOT / "site/app.js").read_text(encoding="utf-8")
+
+    def none(self, wrong, why):
+        """No place breaks this rule; the message names the first ones that do."""
+        self.assertEqual([f"{p['id']} {p.get('name')}" for p in wrong][:10], [], why)
+
+    def test_every_place_has_a_name_a_kind_and_a_district(self):
+        """Without them it cannot be listed or found."""
+        self.none([p for p in self.places if not all(p.get(k, "").strip() for k in ("id", "name", "category", "okres", "kraj"))], "incomplete")
+
+    def test_every_place_is_in_slovakia(self):
+        """Longitude first, as GeoJSON wants it: a swapped pair would land in Africa."""
+        self.none([f["properties"] for f in self.data["features"]
+                   if not (16.8 < f["geometry"]["coordinates"][0] < 22.6 and 47.7 < f["geometry"]["coordinates"][1] < 49.65)], "outside Slovakia")
+
+    def test_every_place_is_there_once(self):
+        """One id, one place."""
+        ids = [p["id"] for p in self.places]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(self.data["metadata"]["count"], len(ids))
+
+    def test_no_retail_chain_or_foreign_bakery(self):
+        """Patrik's rule: support local ones."""
+        self.none([p for p in self.places if any(re.search(rf"\b{re.escape(c)}\b", p["name"], re.I) for c in CHAINS)], "chain")
+
+    def test_every_badge_has_a_certificate_that_was_valid_when_the_data_was_made(self):
+        """The page itself hides a badge once the certificate ends."""
+        made = self.data["metadata"]["generated"]
+        self.none([p for p in self.places if p["bio"] and not (re.fullmatch(r"SK-BIO-\d{3}\.\d{3}-\d{7}\.\d{4}\.\d{3}", p.get("cert", "")) and p.get("cert_expires", "") >= made)], "badge without a valid certificate")
+        self.none([p for p in self.places if p.get("cert") and not p["bio"]], "certificate without a badge")
+
+    def test_only_companies_come_from_the_register(self):
+        """Private persons are published only after they agree."""
+        self.none([p for p in self.places if p["source"] == "traces" and not COMPANY_FORM.search(p["name"])], "looks like a private person")
+
+    def test_the_page_knows_every_kind_and_product(self):
+        """A kind without a colour or a product without a button would break the page."""
+        groups = self.app[self.app.index("CAT_GROUP = {"):]
+        kinds = set(re.findall(r"(\w+):", groups[:groups.index("};")]))
+        self.assertEqual({p["category"] for p in self.places} - kinds, set())
+        products = {b for p in self.places for b in p.get("buy", [])}
+        self.assertEqual({b for b in products if f'id: "{b}"' not in self.app}, set())
+
+    def test_links_are_links(self):
+        """A website can be opened as it is written."""
+        self.none([p for p in self.places if p.get("website") and not re.fullmatch(r"(https?://)?[^\s/]+\.[^\s]{2,}", p["website"].split(";")[0].strip())], "broken link")
+
+    def test_checked_places_say_how_they_sell(self):
+        """The green line on the card needs both the text and the date."""
+        self.none([p for p in self.places if bool(p.get("checked")) != bool(p.get("how"))], "text or date missing")
+        self.none([p for p in self.places if p.get("checked", "") > date.today().isoformat()], "checked in the future")
+
+    def test_no_private_working_fields(self):
+        """Company numbers, notes and other working fields stay out of the public files."""
+        allowed = {"id", "name", "category", "label", "bio", "address", "postcode", "city", "hours", "phone", "website", "products", "premises",
+                   "precision", "source", "osm_edited", "cert", "cert_expires", "obec", "okres", "kraj", "kraj_id", "checked", "how", "web_dead",
+                   "buy", "approx"}
+        self.assertEqual({k for p in self.places for k in p} - allowed, set())
+
+    def test_the_csv_lists_the_same_places(self):
+        """Two files, one truth."""
+        with open(ROOT / "site/data/places.csv", encoding="utf-8") as f:
+            self.assertEqual(sorted(r["id"] for r in csv.DictReader(f)), sorted(p["id"] for p in self.places))
+
+    def test_every_village_can_be_searched(self):
+        """Slovakia has about 2,900 municipalities."""
+        villages = json.loads((ROOT / "site/data/obce.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(villages), 2850)
+        self.assertEqual([v for v in villages if not (16.8 < v[2] < 22.6 and 47.7 < v[3] < 49.65)], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
