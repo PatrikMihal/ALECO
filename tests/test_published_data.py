@@ -16,6 +16,7 @@ import checks  # noqa: E402
 
 CHAINS = ["coop", "jednota", "lidl", "kaufland", "billa", "tesco", "penam", "fornetti", "lipóti", "minit", "môj obchod", "pek-snack",
           "střelná", "crocus", "anker", "milk-agro", "topec"]
+SLOVAK_WORDS = re.compile(r"\b(predaj|výrob|chlieb|pečiv|syr(?!up)|mliek|mlieč|vajc|mäs|ovocie|zelenin|družstv|pekár|automat|víno|stánok|objedn|odber)", re.I)
 COMPANY_FORM = re.compile(r"s\. ?r\. ?o|spol|a\. ?s\.|družstv|v\. ?o\. ?s|k\. ?s\.|o\. ?z\.|n\. ?o\.|z\. ?s\.|\bsro\b|\bspp\b", re.I)
 
 
@@ -36,6 +37,10 @@ class PublishedDataTest(unittest.TestCase):
     def test_every_place_has_a_name_a_kind_and_a_district(self):
         """Without them it cannot be listed or found."""
         self.none([p for p in self.places if not all(p.get(k, "").strip() for k in ("id", "name", "category", "okres", "kraj"))], "incomplete")
+
+    def test_no_address_is_a_bare_house_number(self):
+        """Villages without streets number their houses: "Čremošné 57" finds the house, "57" alone says nothing."""
+        self.none([p for p in self.places if re.fullmatch(r"(č\.? ?)?\d+[a-z]?(/\d+[a-z]?)?", p.get("address", ""), re.I)], "the village is missing")
 
     def test_every_place_is_in_slovakia(self):
         """Longitude first, as GeoJSON wants it: a swapped pair would land in Africa."""
@@ -79,11 +84,18 @@ class PublishedDataTest(unittest.TestCase):
         self.none([p for p in self.places if bool(p.get("checked") or p.get("seen")) != bool(p.get("how"))], "text or date missing")
         self.none([p for p in self.places if p.get("checked", "") > date.today().isoformat()], "checked in the future")
 
+    def test_every_note_can_be_read_in_english(self):
+        """A new note in data/checks needs a row in data/checks/notes_en.csv: the Slovak text and the English one."""
+        self.none([p for p in self.places if p.get("how") and not p.get("how_en")], "no English text")
+        self.none([p for p in self.places if SLOVAK_WORDS.search(p.get("how_en", ""))], "Slovak left in the English text")
+        hours = re.compile(r"\d+(?::\d\d)?")
+        self.none([p for p in self.places if p.get("how_en") and sorted(hours.findall(p["how"])) != sorted(hours.findall(p["how_en"]))], "other numbers or hours")
+
     def test_no_private_working_fields(self):
         """Company numbers, notes and other working fields stay out of the public files."""
         allowed = {"id", "name", "category", "label", "bio", "address", "postcode", "city", "hours", "phone", "website", "products", "premises",
                    "precision", "source", "osm_edited", "cert", "cert_expires", "obec", "okres", "kraj", "kraj_id", "checked", "how", "web_dead",
-                   "buy", "approx", "seen", "register"}
+                   "buy", "approx", "seen", "register", "how_en"}
         self.assertEqual({k for p in self.places for k in p} - allowed, set())
 
     def test_places_added_by_hand_are_complete(self):

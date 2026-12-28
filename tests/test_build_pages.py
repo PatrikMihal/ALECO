@@ -101,6 +101,12 @@ class RowTest(unittest.TestCase):
         self.assertIn("Farma &lt;Uhliar&gt; &amp; syn", row)
         self.assertIn("Šahy", row)
 
+    def test_the_house_number_of_a_village_without_streets(self):
+        """"Dedina 57" says where to knock; "Dedina" alone does not, and "57, Dedina" is no address."""
+        row = bp.row(place(5, address="Dedina 57", obec="Dedina", okres="Zvolen"), "../../", with_district=True)
+        self.assertIn("Dedina 57, okres Zvolen", row.replace("\u00a0", " "))
+        self.assertIn("Dedinská 5, Dedina", bp.row(place(5, address="Dedinská 5", obec="Dedina", okres="Zvolen"), "../../").replace("\u00a0", " "))
+
     def test_no_phone_numbers(self):
         """Search engines would list them next to people's names; on the map they are one click away."""
         self.assertNotIn("900", bp.row(place(5, phone="+421 900 111 222"), "../../"))

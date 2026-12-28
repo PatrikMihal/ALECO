@@ -780,6 +780,17 @@ BUY_RX = {k: (re.compile(rf"\b(?:{text})"), re.compile(rf"\b(?:{name})")) for k,
 NOT_DAIRY = re.compile(r"\b(?:kokos|mandlov|sojov|ovsen|ryzov|kakaov|konopn|arasidov|telac)\w*(?: \w+)? (?:mliek|mliec|masl|jogurt|smotan)\w*")
 
 
+HOUSE_NUMBER = re.compile(r"(?:č\. ?(?:[dps]\. ?)?)?(\d+ ?[a-z]?(?:/\d*[a-z]?)?)", re.I)  # "57", "č. 186", "č.d. 12/A", "815/20"
+
+
+def full_address(address, village):
+    """An address people can use: villages without streets only number their houses, so "57" becomes "Čremošné 57"."""
+    address = " ".join((address or "").split())
+    rest = address[len(village):].lstrip(" ,-–") if address.startswith(village) else address
+    number = HOUSE_NUMBER.fullmatch(rest)
+    return f"{village} {number[1]}" if number else address if re.search(r"\w", address) else ""  # some certificates say "-"
+
+
 def buy_groups(p):
     """The product groups a shopper can expect at a place."""
     baked = p["category"] == "bakery"  # its product list names cakes: "tvarohový závin" is not a place for milk
@@ -875,14 +886,15 @@ def main():
     spread_stacked(feats, stats)
 
     # tidy public properties
+    english = {r["sk"]: r["en"] for r in read_csv(ROOT / "data/checks/notes_en.csv")}
     for f in feats:
         p = f["properties"]
         p["buy"] = buy_groups(p) or None
+        p["how_en"] = english.get(p.get("how"))  # for the English page
         for k in [k for k in p if k.startswith("_")]:
             del p[k]
-        if not p.get("address") and p.get("addr_city"):
-            p["address"] = ""
         city = p.pop("addr_city", None)
+        p["address"] = full_address(p.get("address"), city if p["source"] == "traces" and city else p["obec"])
         if p["source"] == "traces" and city:
             p["city"] = city  # the certificate's town: "Navigovať" sends Google "street, postcode town"
         p["approx"] = p["precision"] in ("village", "postcode")

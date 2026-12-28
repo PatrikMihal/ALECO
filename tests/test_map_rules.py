@@ -191,6 +191,7 @@ def write_inputs(root):
              lat="48.72", lon="19.65", precision="exact", seen="2026-12-15", source_url="https://svps.sk/prevadzky-za-subjekt/?ico=1"),
         dict(id="svps-2", source="svps", name="Farma medzitým zmapovaná", category="farm", lat="48.7504", lon="19.7503", precision="exact")],
         build_seed.ADDED_FIELDS)
+    write_csv(root / "data/checks/notes_en.csv", [dict(sk="Predajňa na farme: vajcia, zemiaky", en="Shop at the farm: eggs, potatoes")], ["sk", "en"])
     write_csv(root / "data/checks/websites.csv", [dict(url="https://mrtvy.example", ok="0", reason="domain does not exist")],
               ["url", "ok", "status", "final_url", "title", "reason", "checked"])
 
@@ -224,6 +225,11 @@ class MapRulesTest(unittest.TestCase):
         """The basic places people look for."""
         self.on_map(FARM, MARKET, MILK, FARM_BUTCHER)
         self.assertEqual(self.map[MILK]["name"], "Mliečny automat")
+
+    def test_a_note_brings_its_english_text(self):
+        """From data/checks/notes_en.csv; a note without one stays Slovak on the English page."""
+        self.assertEqual(self.map[SELLS]["how_en"], "Shop at the farm: eggs, potatoes")
+        self.assertNotIn("how_en", self.map[NEW_WEBSITE])
 
     def test_retail_chains_and_big_companies_stay_off(self):
         """COOP Jednota, a big company's bakery and a farm-shop chain with five shops."""
@@ -392,6 +398,17 @@ class MapRulesTest(unittest.TestCase):
         """The CSV lists the same places as the map, and nothing private slips through."""
         self.assertEqual(sorted(r["id"] for r in self.csv), sorted(self.map))
         self.assertEqual({k for p in self.map.values() for k in p if k.startswith("_") or k == "ico"}, set())
+
+
+class HouseNumberTest(unittest.TestCase):
+    """Addresses in villages without streets."""
+
+    def test_a_bare_number_gets_the_name_of_the_village(self):
+        """OpenStreetMap and certificates often hold only the number; the card showed "57, Čremošné"."""
+        for address, expected in (("57", "Čremošné 57"), ("č. 186", "Čremošné 186"), ("č.d. 12/A", "Čremošné 12/A"), ("Hlavná 5", "Hlavná 5"),
+                                  ("Čremošné č.20", "Čremošné 20"), ("Čremošné - 384", "Čremošné 384"), (" Čremošné 132", "Čremošné 132"), ("Čremošné", "Čremošné"), (" -", ""),
+                                  ("Čremošné 57", "Čremošné 57"), ("29. augusta 3", "29. augusta 3"), ("", ""), (None, "")):
+            self.assertEqual(build_seed.full_address(address, "Čremošné"), expected)
 
 
 class CertifiedProductsTest(unittest.TestCase):

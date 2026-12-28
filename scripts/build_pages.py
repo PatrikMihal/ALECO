@@ -153,7 +153,9 @@ def row(p, up, with_district=False, updated=None):
     label = p.get("label") or KINDS[p["category"]][0]
     where = p["obec"] + (f", okres {p['okres']}" if with_district and area(p) != p["obec"] and not p["obec"].startswith(area(p) + "-") else "")
     street = p.get("address", "")
-    if street and not p.get("approx") and fold(p["obec"]) not in fold(street):
+    if street.startswith(p["obec"] + " "):  # a village without streets: "Brezany 204"
+        where = street + where[len(p["obec"]):]
+    elif street and not p.get("approx") and fold(p["obec"]) not in fold(street):
         where = f"{street}, {where}"
     lines = []
     if p.get("how"):

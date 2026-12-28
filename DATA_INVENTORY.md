@@ -81,6 +81,7 @@ Each result stands in `data/checks/` with its source and date.
 | `site/data/moved.json` | Yes | Old links to places that merged with another one |
 | `data/checks/places_checks.csv` | Yes | Hand checks per place: status, how they sell, website, phone, hours, source, date |
 | `data/checks/added_places.csv` | Yes | Places no other source has, each with its source |
+| `data/checks/notes_en.csv` | Yes | The English text of every note about how a place sells |
 | `data/checks/websites.csv`, `web_discovery.csv`, `certificates.csv` | Yes | Tests of the websites, search for producers' websites, corrected certificates |
 | `data/out/report.md`, `refresh.md` | Internal | Counts and filtering decisions; what the last refresh changed |
 | `data/out/organic_review.csv`, `food_register.csv` | Internal | Certified companies with the decision; the inspectors' register as a list of hints |
