@@ -660,7 +660,7 @@
     const facts = [
       where && [T.fWhere, esc(where) + (p.kraj ? `<br><span class="small">${esc(T.region(p.kraj))}</span>` : "") + (approx ? `<br><span class="small">${approx}</span>` : "")],
       state.loc && [T.fDistance, T.distance(fmtKm(state.dist.get(p.id) ?? km(state.loc.c, f.geometry.coordinates)), state.loc)],
-      p.how && [T.fSales, esc(p.how) + [p.checked && T.checkedOn(fmtDate(p.checked)), p.seen && T.seenOn(fmtDate(p.seen))]
+      p.how && [T.fSales, esc((EN && p.how_en) || p.how) + [p.checked && T.checkedOn(fmtDate(p.checked)), p.seen && T.seenOn(fmtDate(p.seen))]
         .filter(Boolean).map((line) => `<br><span class="small">${line}</span>`).join("")],
       p.bioExpired && [T.fCert, T.certExpired(certLink, fmtDate(p.cert_expires))],
       p.products && [p.bio ? T.fCertProducts : p.bioExpired ? T.fOldCertProducts : T.fOffer, esc(p.products)],
